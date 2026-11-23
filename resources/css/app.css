@@ -15,17 +15,6 @@
 @custom-variant short (@media (min-width: 64rem) and (max-height: 760px));
 @custom-variant shorter (@media (min-width: 64rem) and (max-height: 600px));
 
-/* Cropper.js (<x-form.image-crop>): kotak crop memakai warna primary. CSS dasarnya dimuat saat
-   cropper pertama kali dibuka; selektor dua kelas di sini tetap menang tanpa bergantung urutan. */
-.image-crop-stage .cropper-view-box {
-  outline-color: color-mix(in srgb, var(--color-primary-500) 80%, transparent);
-}
-
-.image-crop-stage .cropper-line,
-.image-crop-stage .cropper-point {
-  background-color: var(--color-primary-500);
-}
-
 /* Goyangan untuk modal non-closeable: memberi tahu user agar menutup lewat tombol */
 @keyframes modal-shake {
   0%, 100% { transform: translateX(0); }

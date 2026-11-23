@@ -103,6 +103,9 @@ class Department extends Model
    * (lihat deleteIntoParent), jadi yang ditolak: masih punya sub-unit, anggaran (ikut
    * terhapus bersama unitnya), akun Admin OPD (lingkupnya akan melebar ke unit induk),
    * atau pegawai yang role tunggalnya bentrok dengan pemegang di unit induk.
+   *
+   * Pengecualian: unit yang isinya hanya satu akun Admin OPD boleh dihapus — akun
+   * itu ikut dihapus, kecuali sudah terkait data SPPD (yang akan ikut terhapus).
    */
   public function deletionError(): ?string
   {
@@ -114,13 +117,20 @@ class Department extends Model
     }
 
     $users = $this->users()->with('roles')->get();
+
+    if ($admin = $this->soleAdmin($users)) {
+      return $admin->hasSppdRecords()
+        ? "Akun Admin OPD {$admin->username} sudah terkait data SPPD, jadi tidak dapat ikut dihapus bersama unitnya."
+        : null;
+    }
+
     if ($users->isNotEmpty() && ! $this->parent_id) {
       return "Instansi ini masih memiliki {$users->count()} pegawai.";
     }
 
     $admins = $users->filter(fn (User $u) => $u->hasRole('admin_opd'));
     if ($admins->isNotEmpty()) {
-      return 'Unit ini punya akun Admin OPD (' . $admins->pluck('username')->join(', ') . '). Pindahkan atau nonaktifkan akunnya terlebih dahulu.';
+      return 'Unit ini punya akun Admin OPD (' . $admins->pluck('username')->join(', ') . ') bersama pegawai lain. Pindahkan atau nonaktifkan akunnya terlebih dahulu.';
     }
 
     foreach ($users as $user) {
@@ -134,19 +144,38 @@ class Department extends Model
     return null;
   }
 
+  /** Satu-satunya akun di unit ini bila akun itu Admin OPD, selain itu null. */
+  public function soleAdmin(?\Illuminate\Support\Collection $users = null): ?User
+  {
+    $users ??= $this->users()->with('roles')->get();
+
+    return $users->count() === 1 && $users->first()->hasRole('admin_opd') ? $users->first() : null;
+  }
+
   /**
-   * Hapus unit; pegawainya dipindah ke unit induk agar tidak kehilangan unit kerja.
-   * Periksa deletionError lebih dulu. Mengembalikan jumlah pegawai yang dipindah.
+   * Hapus unit; pegawainya dipindah ke unit induk agar tidak kehilangan unit kerja,
+   * kecuali unit yang isinya hanya satu Admin OPD: akun itu ikut dihapus.
+   * Periksa deletionError lebih dulu. Mengembalikan pesan hasil untuk notifikasi.
    */
-  public function deleteIntoParent(): int
+  public function deleteIntoParent(): string
   {
     return DB::transaction(function () {
-      $users = $this->users()->get();
+      $users = $this->users()->with('roles')->get();
+
+      if ($admin = $this->soleAdmin($users)) {
+        // Lewat model agar penghapusan akun tercatat di log aktivitas.
+        $admin->delete();
+        $this->delete();
+
+        return "Unit {$this->name} berhasil dihapus beserta akun Admin OPD {$admin->username}.";
+      }
+
       // Lewat model agar perpindahan tercatat di log aktivitas pegawai.
       $users->each->update(['department_id' => $this->parent_id]);
       $this->delete();
 
-      return $users->count();
+      return "Unit {$this->name} berhasil dihapus."
+        . ($users->isNotEmpty() ? " {$users->count()} pegawai dipindah ke unit induknya." : '');
     });
   }
 

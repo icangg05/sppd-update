@@ -17,7 +17,7 @@ enum PositionTier: string
   case KABID = 'kabid';
   case KASI = 'kasi';
   case STAF = 'staf';
-  // Jabatan Tenaga Mitra (pengikut dari luar OPD): tanpa tingkat, hanya dibuat dari
+  // Jabatan Tenaga Mitra (pelaksana/pengikut dari luar OPD): tanpa tingkat, hanya dibuat dari
   // mode Tenaga Mitra di form pegawai.
   case TENAGA_MITRA = 'tenaga_mitra';
   case LAINNYA = 'lainnya';
@@ -43,7 +43,7 @@ enum PositionTier: string
       self::KABID => 'Pejabat eselon III di bawah Sekretaris',
       self::KASI => 'Pejabat eselon IV',
       self::STAF => 'Analis, pranata, bendahara, pengadministrasi, dll.',
-      self::TENAGA_MITRA => 'Pengikut perjalanan dari luar OPD, tanpa tingkat jabatan',
+      self::TENAGA_MITRA => 'Pelaksana atau pengikut perjalanan dari luar OPD, tanpa tingkat jabatan',
       self::LAINNYA => 'Tidak yakin, role diatur Super Admin',
     };
   }

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Vinkla\Hashids\Facades\Hashids;
@@ -10,9 +11,36 @@ class Rank extends Model
 {
   protected $fillable = ['name', 'group'];
 
+  /** Golongan/ruang PNS (I/a s.d. IV/e) lalu golongan PPPK (I s.d. XVII), terendah → tertinggi. */
+  public const GROUPS = [
+    'I/a', 'I/b', 'I/c', 'I/d',
+    'II/a', 'II/b', 'II/c', 'II/d',
+    'III/a', 'III/b', 'III/c', 'III/d',
+    'IV/a', 'IV/b', 'IV/c', 'IV/d', 'IV/e',
+    'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX',
+    'X', 'XI', 'XII', 'XIII', 'XIV', 'XV', 'XVI', 'XVII',
+  ];
+
   public function users(): HasMany
   {
     return $this->hasMany(User::class);
+  }
+
+  /**
+   * Urutkan dari golongan terendah mengikuti GROUPS (bukan abjad, yang menaruh IX sebelum VI);
+   * tanpa golongan di akhir, lalu nama. CASE dipakai agar berjalan di MySQL maupun SQLite
+   * (FIELD() hanya ada di MySQL).
+   */
+  public function scopeOrderByGroup(Builder $query): Builder
+  {
+    $column = $query->getQuery()->getGrammar()->wrap('group');
+
+    return $query
+      ->orderByRaw(
+        "CASE {$column} " . str_repeat('WHEN ? THEN ? ', count(self::GROUPS)) . 'ELSE ? END',
+        [...collect(self::GROUPS)->flatMap(fn ($group, $i) => [$group, $i])->all(), count(self::GROUPS)],
+      )
+      ->orderBy('name');
   }
 
   /**

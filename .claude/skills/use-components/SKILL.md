@@ -1,6 +1,6 @@
 ---
 name: use-components
-description: Katalog komponen Blade project (x-ui.button/badge/alert/modal, x-form.input/select/textarea/checkbox/radio/file/image-crop). Pakai saat menambah atau mengganti tombol, field form, badge, alert, atau modal di file .blade.php, atau saat diminta mengaudit konsistensi komponen. Tidak perlu untuk edit teks, tata letak, atau logika Blade saja.
+description: Katalog komponen Blade project (x-ui.button/badge/alert/modal, x-form.input/select/textarea/checkbox/radio/file). Pakai saat menambah atau mengganti tombol, field form, badge, alert, atau modal di file .blade.php, atau saat diminta mengaudit konsistensi komponen. Tidak perlu untuk edit teks, tata letak, atau logika Blade saja.
 ---
 
 # Komponen UI
@@ -16,7 +16,7 @@ Pakai komponen di bawah, bukan `<button>`, `<input>`, `<select>`, `<textarea>`, 
 ## Form — `resources/views/components/form/`
 Semua sudah menangani label, `required`, `hint`, `@error`, dan `old()`. Prop umum: `name`, `label`, `id`, `required`, `hint`, `class`, `wrapperClass`. Di Livewire pakai `wire:model="prop"` tanpa `name`.
 - `input`: `type`, `value`, `placeholder`, `labelClass`, `icon` (fa-* di kiri), `loadingTarget` (spinner di kanan). Field search juga pakai ini.
-- `textarea`: `rows`, `value`, `placeholder` · `select`: `disabled`, opsi lewat slot · `checkbox`: `value`, `checked`, `size` (`md` | `sm` ringkas) · `radio`: `value`, `checked` · `file`: `accept` · `image-crop`: `ratios`, `title`, `tipTitle`, `tip`, `maxDimension`, `maxKb`.
+- `textarea`: `rows`, `value`, `placeholder` · `select`: `disabled`, opsi lewat slot · `checkbox`: `value`, `checked`, `size` (`md` | `sm` ringkas) · `radio`: `value`, `checked` · `file`: `accept`.
 
 ## Boleh tetap HTML mentah
 Tema warna lain yang disengaja (form laporan emerald, role-form violet, modal approval di sppd/show biru); adornment di dalam field (chevron kustom, toggle mata passphrase, input yang menyatu dengan tombol); repeater inline tanpa label (baris tujuan `destinations.*`, kartu pengikut); tombol icon-only di baris tabel dan chrome UI (sidebar, header, tab, filter chip). Tombol berlabel di filter bar tetap `<x-ui.button>`.

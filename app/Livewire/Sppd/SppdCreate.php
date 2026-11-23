@@ -110,14 +110,6 @@ class SppdCreate extends Component
       return;
     }
 
-    // Tenaga Mitra hanya pengikut: pilihan dibatalkan, juga bila datang dari URL atau request rekaan.
-    if ($user->isTenagaMitra()) {
-      $this->user_id = null;
-      $this->errorMessage = User::TENAGA_MITRA_NOT_PELAKSANA;
-
-      return;
-    }
-
     $this->userInfo = [
       'name' => $user->name,
       'department' => $user->department?->name ?? 'Tanpa Unit Kerja',
@@ -409,8 +401,6 @@ class SppdCreate extends Component
       'domain' => 'required|in:' . implode(',', SppdDomain::values()),
     ]);
 
-    abort_if((bool) User::find($this->user_id)?->isTenagaMitra(), 403, User::TENAGA_MITRA_NOT_PELAKSANA);
-
     if (! $this->isComplete) {
       return;
     }
@@ -430,11 +420,10 @@ class SppdCreate extends Component
       // Pegawai tanpa unit kerja tidak bisa jadi pelaksana (tak punya anggaran/alur).
       ->whereNotNull('department_id')
       // Akun administratif (super_admin & admin_opd) bukan pelaksana perjalanan.
+      // Tenaga Mitra boleh jadi pelaksana (alur khusus Tenaga Mitra, atau alur Staf; lihat SppdWorkflowService::findWorkflow).
       ->whereDoesntHave('roles', function ($q) {
         $q->whereIn('name', ['super_admin', 'admin_opd']);
-      })
-      // Tenaga Mitra hanya bisa menjadi pengikut.
-      ->exceptTenagaMitra();
+      });
 
     // Filter: selain Super Admin hanya melihat pegawai di instansinya + sub-department
     if (! Auth::user()->hasRole('super_admin')) {
@@ -456,12 +445,13 @@ class SppdCreate extends Component
     }
 
     $limit = 25;
-    $users = $query->with(['roles', 'department.parent.parent.parent'])->orderBy('name')->limit($limit + 1)->get();
+    // position + roles + rantai induk unit: untuk keterangan jabatan (User::jabatanLabel) tanpa query per baris.
+    $users = $query->with(['roles', 'position', 'department.parent.parent.parent'])->orderBy('name')->limit($limit + 1)->get();
     $usersHasMore = $users->count() > $limit;
     $users = $users->take($limit);
 
     // Pegawai terpilih untuk ditampilkan di trigger (tetap tampil walau di luar hasil pencarian).
-    $selectedUser = $this->user_id ? User::with(['roles', 'department.parent.parent.parent'])->find($this->user_id) : null;
+    $selectedUser = $this->user_id ? User::with(['roles', 'position', 'department.parent.parent.parent'])->find($this->user_id) : null;
 
     $workflowService = app(SppdWorkflowService::class);
     $isSuperAdmin = Auth::user()->hasRole('super_admin');

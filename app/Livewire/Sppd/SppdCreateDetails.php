@@ -174,9 +174,6 @@ class SppdCreateDetails extends Component
         return;
       }
 
-      // Tenaga Mitra hanya pengikut: ditolak sebelum pengecekan alur (yang hanya mengalihkan halaman).
-      abort_if($user->isTenagaMitra(), 403, User::TENAGA_MITRA_NOT_PELAKSANA);
-
       $this->counts_saturday = $user->department?->type?->checksSaturdayByDefault() ?? false;
       $this->counts_sunday = false;
 
@@ -578,11 +575,6 @@ class SppdCreateDetails extends Component
     }
 
     $user = User::with('department')->findOrFail($this->user_id);
-    if ($user->isTenagaMitra()) {
-      $this->toastError(User::TENAGA_MITRA_NOT_PELAKSANA, 'Gagal Mengajukan');
-      $this->showConfirmModal = false;
-      return;
-    }
     $usesTravelPositions = $this->usesTravelPositions($user);
 
     // Inspektorat dalam daerah: jabatan perjalanan pelaksana & pengikut dipilih di modal ini, jadi
@@ -995,9 +987,6 @@ class SppdCreateDetails extends Component
   public function render()
   {
     $pelaksana = User::with('department')->findOrFail($this->user_id);
-
-    // Tenaga Mitra hanya pengikut, tidak pernah pelaksana.
-    abort_if($pelaksana->isTenagaMitra(), 403, User::TENAGA_MITRA_NOT_PELAKSANA);
 
     // Security check
     if (! Auth::user()->hasRole('super_admin')) {

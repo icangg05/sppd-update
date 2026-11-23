@@ -27,6 +27,8 @@ class DepartmentIndex extends Component
   public bool $showDeleteModal = false;
   public ?int $deletingId = null;
   public ?string $deletingName = null;
+  /** Akun Admin OPD yang ikut terhapus (unit yang isinya hanya admin itu). */
+  public ?string $deletingAdmin = null;
 
   /** Susunan unit kerja hanya diatur Super Admin; Admin OPD langsung ke profil instansinya. */
   public function mount(): void
@@ -80,8 +82,11 @@ class DepartmentIndex extends Component
       return;
     }
 
+    $admin = $department->soleAdmin();
+
     $this->deletingId      = $department->id;
     $this->deletingName    = $department->name;
+    $this->deletingAdmin   = $admin ? "{$admin->name} ({$admin->username})" : null;
     $this->showDeleteModal = true;
   }
 
@@ -90,6 +95,7 @@ class DepartmentIndex extends Component
     $this->showDeleteModal = false;
     $this->deletingId      = null;
     $this->deletingName    = null;
+    $this->deletingAdmin   = null;
   }
 
   public function delete(): void
@@ -107,14 +113,14 @@ class DepartmentIndex extends Component
       return;
     }
 
-    $name = $department->name;
-    $moved = $department->deleteIntoParent();
+    $message = $department->deleteIntoParent();
 
-    $this->deletingId   = null;
-    $this->deletingName = null;
+    $this->deletingId    = null;
+    $this->deletingName  = null;
+    $this->deletingAdmin = null;
 
     $this->refreshTree();
-    $this->toastSuccess("Unit {$name} berhasil dihapus." . ($moved ? " {$moved} pegawai dipindah ke unit induknya." : ''));
+    $this->toastSuccess($message);
   }
 
   /**

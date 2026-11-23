@@ -20,7 +20,7 @@
 					</h1>
 					<p class="mt-1 text-xs text-slate-500">
 						@if ($tenagaMitra)
-							Orang dari luar OPD sebagai pengikut dalam perjalanan dinas
+							Orang dari luar OPD sebagai pelaksana atau pengikut dalam perjalanan dinas
 						@else
 							{{ $isEdit ? 'Ubah informasi profil, penempatan, atau kredensial pengguna sistem' : 'Tambahkan pegawai baru ke dalam sistem' }}
 						@endif
@@ -61,7 +61,7 @@
 							:error="false" labelClass="h-full w-full" />
 						<x-form.radio name="pegawai_mode" id="pegawai-mode-tenaga-mitra" value="tenaga_mitra" :checked="$tenagaMitra"
 							wire:click="setTenagaMitra(true)" label="Tenaga Mitra"
-							description="Orang dari luar OPD sebagai pengikut dalam perjalanan dinas."
+							description="Orang dari luar OPD sebagai pelaksana atau pengikut dalam perjalanan dinas."
 							:error="false" labelClass="h-full w-full" />
 					</div>
 				</fieldset>

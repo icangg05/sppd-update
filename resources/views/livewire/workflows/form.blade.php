@@ -78,7 +78,7 @@
             @error('applicant_role')
               <p class="text-[11px] font-semibold text-red-600">{{ $message }}</p>
             @enderror
-            <p class="text-[10px] text-slate-500 font-medium"><i class="fa-solid fa-circle-info text-primary-500 mr-1"></i>Centang setiap peran pemohon yang memakai alur ini. Peran yang tidak dicentang tidak memakai alur ini.</p>
+            <p class="text-[10px] text-slate-500 font-medium"><i class="fa-solid fa-circle-info text-primary-500 mr-1"></i>Centang setiap peran pemohon yang memakai alur ini. Peran yang tidak dicentang tidak memakai alur ini. Tenaga Mitra yang belum punya alur sendiri memakai alur Staf di unit kerjanya.</p>
           </div>
 
           {{-- Pilihan Ruang Lingkup Wilayah Tujuan (wajib dicentang eksplisit) --}}

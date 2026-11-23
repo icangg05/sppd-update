@@ -10,13 +10,17 @@ use App\Livewire\PositionFormModal;
 use App\Livewire\Sppd\SppdCreate;
 use App\Livewire\Sppd\SppdCreateDetails;
 use App\Livewire\UserForm;
+use App\Livewire\UsersIndex;
+use App\Livewire\WorkflowForm;
 use App\Models\Budget;
 use App\Models\Department;
 use App\Models\Position;
 use App\Models\Rank;
 use App\Models\SppdCategory;
 use App\Models\SppdRequest;
+use App\Models\SppdWorkflow;
 use App\Models\User;
+use App\Services\SppdWorkflowService;
 use Database\Seeders\RoleAndPermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -28,9 +32,9 @@ use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
 /**
- * Tenaga Mitra: orang dari luar OPD (mis. akademisi) yang hanya diikutkan sebagai pengikut
- * perjalanan dinas. Didaftarkan lewat mode khusus di form Tambah Pegawai di unit kerja mana pun
- * (hanya nama, NIP, NIK, jabatan), tidak pernah menjadi pelaksana, dan tidak punya akun login.
+ * Tenaga Mitra: orang dari luar OPD (mis. akademisi) yang ikut perjalanan dinas sebagai pelaksana
+ * (alur khusus Tenaga Mitra, atau alur Staf) maupun pengikut. Didaftarkan lewat mode khusus di form Tambah Pegawai di unit
+ * kerja mana pun (hanya nama, NIP, NIK, jabatan), dan tidak punya akun login.
  */
 class TenagaMitraTest extends TestCase
 {
@@ -52,6 +56,12 @@ class TenagaMitraTest extends TestCase
         // Filter tahun Daftar SPPD memakai YEAR() MySQL; padanannya untuk SQLite pengujian.
         if (DB::connection()->getDriverName() === 'sqlite') {
             DB::connection()->getPdo()->sqliteCreateFunction('YEAR', fn ($date) => $date ? (int) substr($date, 0, 4) : null, 1);
+            // Urutan Data Pegawai memakai FIELD() MySQL.
+            DB::connection()->getPdo()->sqliteCreateFunction('FIELD', function ($value, ...$list) {
+                $index = array_search($value, $list);
+
+                return $index === false ? 0 : $index + 1;
+            });
         }
 
         $this->seed(RoleAndPermissionSeeder::class);
@@ -139,7 +149,7 @@ class TenagaMitraTest extends TestCase
         $form = Livewire::actingAs($this->superAdmin)->test(UserForm::class)
             ->assertViewHas('showModeSwitch', true)
             ->assertSee('Jenis Data')
-            ->assertSee('Orang dari luar OPD sebagai pengikut dalam perjalanan dinas.')
+            ->assertSee('Orang dari luar OPD sebagai pelaksana atau pengikut dalam perjalanan dinas.')
             ->set('department_id', $this->dinas->id)
             ->call('setTenagaMitra', true)
             ->assertSet('tenagaMitra', true)
@@ -438,39 +448,88 @@ class TenagaMitraTest extends TestCase
             ->assertSee('Level');
     }
 
-    public function test_tenaga_mitra_tidak_bisa_menjadi_pelaksana(): void
+    public function test_tenaga_mitra_bisa_menjadi_pelaksana_dengan_alur_staf(): void
     {
         $tenagaMitra = $this->tenagaMitra();
+        $this->pegawai('kapus', ['name' => 'Kapus Poasia', 'position_id' => $this->kapus->id]);
+        SppdWorkflow::create([
+            'name' => 'Staf Puskesmas',
+            'department_type' => [DepartmentType::PUSKESMAS->value],
+            'applicant_role' => ['staf', 'kasubid_kasubag'],
+            'destination' => ['dalam_daerah'],
+            'steps' => [['role' => 'kepala_opd', 'signs_spt' => true, 'signs_sppd' => true]],
+            'is_active' => true,
+        ]);
 
-        // Tidak ada di daftar pilihan pelaksana, dan pilihan paksa dibatalkan.
+        // Tenaga Mitra tidak punya alur sendiri: memakai alur Staf unit kerjanya.
+        $this->assertSame('Staf Puskesmas', app(SppdWorkflowService::class)->findWorkflow($tenagaMitra, 'dalam_daerah')?->name);
+
         Livewire::actingAs($this->admin)->test(SppdCreate::class)
-            ->assertViewHas('users', fn ($users) => $users->contains('id', $this->staf->id) && ! $users->contains('id', $tenagaMitra->id))
+            ->assertViewHas('users', fn ($users) => $users->contains('id', $tenagaMitra->id))
             ->call('selectUser', $tenagaMitra->id)
-            ->assertSet('user_id', null)
-            ->assertSet('errorMessage', User::TENAGA_MITRA_NOT_PELAKSANA)
-            ->set('user_id', $tenagaMitra->id)
-            ->assertSet('user_id', null);
+            ->assertSet('user_id', $tenagaMitra->id)
+            ->assertSet('steps.0.approver_name', 'Kapus Poasia');
 
-        // Lewat URL Tahap 1 (user_id berupa hashid).
-        Livewire::actingAs($this->admin)->withQueryParams(['user_id' => $tenagaMitra->getRouteKey(), 'domain' => 'dalam_daerah'])
-            ->test(SppdCreate::class)
-            ->assertSet('user_id', null);
-
-        // Lewat URL Tahap 2 langsung.
-        Livewire::actingAs($this->admin)->withQueryParams(['user_id' => $tenagaMitra->id, 'domain' => 'dalam_daerah'])
-            ->test(SppdCreateDetails::class)
-            ->assertForbidden();
-
-        // Mengganti pelaksana di tengah pengisian form (di sini form Edit Perbaikan).
+        // Form Tahap 2 (di sini Edit Perbaikan) menerima Tenaga Mitra sebagai pelaksana.
         $sppd = $this->sppd('Rapat koordinasi', [], SppdStatus::IN_PROGRESS);
         Livewire::actingAs($this->admin)->withQueryParams(['sppd_id' => $sppd->id])
             ->test(SppdCreateDetails::class)
-            ->assertOk()
             ->set('user_id', $tenagaMitra->id)
-            ->assertForbidden();
+            ->assertOk();
+    }
 
-        $this->assertSame($this->staf->id, $sppd->refresh()->user_id);
-        $this->assertFalse(SppdRequest::where('user_id', $tenagaMitra->id)->exists());
+    public function test_tenaga_mitra_bisa_punya_alur_sendiri(): void
+    {
+        $tenagaMitra = $this->tenagaMitra();
+        $service = app(SppdWorkflowService::class);
+        SppdWorkflow::create([
+            'name' => 'Staf Puskesmas',
+            'department_type' => [DepartmentType::PUSKESMAS->value],
+            'applicant_role' => ['staf'],
+            'destination' => ['dalam_daerah', 'luar_negeri'],
+            'steps' => [['role' => 'kepala_opd', 'signs_spt' => true, 'signs_sppd' => true]],
+            'is_active' => true,
+        ]);
+
+        // Form Alur: Tenaga Mitra ditawarkan sebagai peran pemohon dan bisa disimpan.
+        Livewire::actingAs($this->superAdmin)->test(WorkflowForm::class)
+            ->assertViewHas('roles', fn ($roles) => $roles->contains('name', User::TENAGA_MITRA_ROLE))
+            ->assertSee('Tenaga Mitra yang belum punya alur sendiri memakai alur Staf di unit kerjanya.')
+            ->set('name', 'Tenaga Mitra Puskesmas')
+            ->set('department_type', [DepartmentType::PUSKESMAS->value])
+            ->set('applicant_role', [User::TENAGA_MITRA_ROLE])
+            ->set('destination', ['dalam_daerah'])
+            ->set('steps', [['role' => 'sekretaris_opd', 'signs_spt' => false, 'signs_sppd' => false], ['role' => 'kepala_opd', 'signs_spt' => true, 'signs_sppd' => true]])
+            ->call('save')
+            ->assertHasNoErrors();
+
+        // Alur sendiri didahulukan; domain yang belum dicakup alur Tenaga Mitra tetap memakai alur Staf.
+        $this->assertSame('Tenaga Mitra Puskesmas', $service->findWorkflow($tenagaMitra, 'dalam_daerah')?->name);
+        $this->assertSame('Staf Puskesmas', $service->findWorkflow($tenagaMitra, 'luar_negeri')?->name);
+        $this->assertSame('Staf Puskesmas', $service->findWorkflow($this->staf, 'dalam_daerah')?->name);
+
+        // Jabatan Tenaga Mitra tetap tidak menurunkan role Tenaga Mitra ke pegawai biasa.
+        $this->assertSame('staf', $this->kader->roleForDepartment($this->puskesmas));
+    }
+
+    public function test_pilihan_pelaksana_menampilkan_jabatan_atau_label_role(): void
+    {
+        $tenagaMitra = $this->tenagaMitra('Rina Kader');
+        $this->staf->update(['position_id' => $this->bidan->id]);
+        $tanpaJabatan = $this->pegawai('staf', ['name' => 'Staf Tanpa Jabatan', 'position_id' => null]);
+
+        $component = Livewire::actingAs($this->admin)->test(SppdCreate::class)
+            // Nama jabatan, dan penanda Tenaga Mitra.
+            ->assertSeeInOrder(['Rina Kader', 'Kader Posyandu', '· Tenaga Mitra'])
+            ->assertSeeInOrder(['Staf Puskesmas', 'Bidan'])
+            // Tanpa jabatan: label role.
+            ->assertSeeInOrder(['Staf Tanpa Jabatan', 'Staf']);
+
+        // Pelaksana terpilih: jabatannya tampil di bawah field.
+        $component->call('selectUser', $tenagaMitra->id)
+            ->assertSeeInOrder(['Jabatan:', 'Kader Posyandu']);
+        $component->call('selectUser', $tanpaJabatan->id)
+            ->assertSeeInOrder(['Jabatan:', 'Staf']);
     }
 
     public function test_tenaga_mitra_bisa_dipilih_sebagai_pengikut(): void
@@ -502,7 +561,7 @@ class TenagaMitraTest extends TestCase
         // Halaman detail: tanpa username dan tanpa tautan login sebagai pengguna.
         $this->actingAs($this->superAdmin)->get(route('master.users.show', $tenagaMitra))
             ->assertOk()
-            ->assertSee('Tidak ada. Tenaga Mitra hanya dicatat sebagai pengikut perjalanan dinas.')
+            ->assertSee('Tidak ada. Tenaga Mitra hanya dicatat untuk perjalanan dinas, tanpa akun login.')
             ->assertDontSee('Salin tautan login sebagai pengguna');
 
         // Tautan impersonasi yang dibuat manual tetap ditolak.
@@ -552,5 +611,26 @@ class TenagaMitraTest extends TestCase
         // Menu Walikota & Wakil Walikota tetap hanya menampilkan kedua jabatan itu.
         Livewire::actingAs($this->superAdmin)->withQueryParams(['type' => 'kepala_daerah'])->test(UserForm::class)
             ->assertViewHas('positions', fn ($p) => $names($p) === ['Wali Kota']);
+    }
+
+    public function test_filter_role_daftar_pegawai_selalu_menawarkan_tenaga_mitra(): void
+    {
+        $roles = fn ($page) => $page->viewData('availableRoles')->pluck('name');
+
+        // Belum ada Tenaga Mitra pun, opsinya sudah ada di filter role daftar Pegawai.
+        $page = Livewire::actingAs($this->admin)->withQueryParams([])->test(UsersIndex::class)
+            ->assertSee('Tenaga Mitra');
+        $this->assertContains(User::TENAGA_MITRA_ROLE, $roles($page));
+
+        // Memilihnya menyaring daftar ke Tenaga Mitra saja.
+        $this->tenagaMitra('Kader Luar');
+        Livewire::actingAs($this->admin)->withQueryParams([])->test(UsersIndex::class)
+            ->set('role', User::TENAGA_MITRA_ROLE)
+            ->assertSee('Kader Luar')
+            ->assertDontSee('Staf Puskesmas');
+
+        // Menu Anggota DPRD tidak menawarkannya (Tenaga Mitra hanya ada di form Pegawai biasa).
+        $dprd = Livewire::actingAs($this->superAdmin)->withQueryParams(['type' => 'dprd'])->test(UsersIndex::class);
+        $this->assertNotContains(User::TENAGA_MITRA_ROLE, $roles($dprd));
     }
 }

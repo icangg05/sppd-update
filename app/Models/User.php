@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Spatie\Activitylog\Support\LogOptions;
 use Spatie\Activitylog\Models\Concerns\LogsActivity;
@@ -28,14 +29,13 @@ class User extends Authenticatable
   public const KEPALA_DAERAH_ROLES = ['walikota', 'wakil_walikota'];
 
   /**
-   * Role Tenaga Mitra — satu-satunya penanda orang dari luar OPD (mis. akademisi) yang hanya
-   * diikutkan sebagai pengikut perjalanan dinas (tidak pernah pelaksana) dan tidak punya akun
-   * login. Diberikan lewat mode Tenaga Mitra di form Tambah Pegawai.
+   * Role Tenaga Mitra — satu-satunya penanda orang dari luar OPD (mis. akademisi) yang ikut
+   * perjalanan dinas sebagai pelaksana maupun pengikut, tanpa akun login. Sebagai pelaksana,
+   * memakai alur khusus Tenaga Mitra bila ada, selain itu alur Staf unit kerjanya
+   * (SppdWorkflowService::findWorkflow). Diberikan lewat mode Tenaga Mitra di form Tambah Pegawai.
    */
   public const TENAGA_MITRA_ROLE = 'tenaga_mitra';
 
-  /** Pesan penolakan bila Tenaga Mitra hendak dijadikan pelaksana SPPD. */
-  public const TENAGA_MITRA_NOT_PELAKSANA = 'Tenaga Mitra hanya dapat diikutkan sebagai pengikut perjalanan, tidak sebagai pelaksana.';
 
   /** Prefiks kunci sesi untuk cache hasil usesDefaultPassword() per pengguna. */
   private const DEFAULT_PASSWORD_SESSION_KEY = 'uses_default_password.';
@@ -226,6 +226,20 @@ class User extends Authenticatable
     return $this->hasMany(SppdDigitalSignature::class, 'signer_id');
   }
 
+  /**
+   * Akun ini terkait data SPPD (pelaksana, pembuat, pengikut, penyetuju, atau
+   * penanda tangan). Relasi itu cascadeOnDelete, jadi menghapus akunnya ikut
+   * menghapus data SPPD-nya.
+   */
+  public function hasSppdRecords(): bool
+  {
+    return $this->sppdRequests()->exists()
+      || $this->createdSppdRequests()->exists()
+      || $this->approvals()->exists()
+      || $this->digitalSignatures()->exists()
+      || DB::table('sppd_followers')->where('user_id', $this->id)->exists();
+  }
+
   /** Anggota DPRD = pemegang salah satu DPRD_ROLES. */
   public function isDprdMember(): bool
   {
@@ -238,13 +252,13 @@ class User extends Authenticatable
     return $this->hasRole(self::KEPALA_DAERAH_ROLES);
   }
 
-  /** Tenaga Mitra: hanya pengikut perjalanan, tanpa akun login. */
+  /** Tenaga Mitra: pelaksana/pengikut perjalanan dari luar OPD, tanpa akun login. */
   public function isTenagaMitra(): bool
   {
     return $this->hasRole(self::TENAGA_MITRA_ROLE);
   }
 
-  /** Pegawai selain Tenaga Mitra — untuk daftar pelaksana, PPTK, dan pejabat lain. */
+  /** Pegawai selain Tenaga Mitra — untuk calon PPTK dan pejabat lain. */
   public function scopeExceptTenagaMitra(Builder $query): Builder
   {
     return $query->whereDoesntHave('roles', fn ($r) => $r->where('name', self::TENAGA_MITRA_ROLE));

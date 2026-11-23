@@ -55,7 +55,7 @@ class UserForm extends Component
   public ?User $user = null;
   public bool $isEdit = false;
 
-  // Mode Tenaga Mitra: orang dari luar OPD (mis. akademisi) yang hanya menjadi pengikut perjalanan,
+  // Mode Tenaga Mitra: orang dari luar OPD (mis. akademisi) yang ikut perjalanan dinas (pelaksana/pengikut),
   // tanpa akun login. Hanya diubah lewat setTenagaMitra() saat menambah pegawai; saat edit mengikuti
   // role tersimpan.
   #[Locked]
@@ -1062,7 +1062,8 @@ class UserForm extends Component
       // Pemilih mode hanya saat menambah pegawai (bukan di menu DPRD / Walikota).
       'showModeSwitch' => ! $this->isEdit && $this->canUseTenagaMitraMode(),
       // Unit yang dipimpin pegawai ini (diatur di halaman struktur unit kerja).
-      'ranks' => Rank::orderBy('group')->get(),
+      // Golongan terendah → tertinggi (PNS I/a–IV/e, lalu PPPK I–XVII).
+      'ranks' => Rank::orderByGroup()->get(),
       'positions' => $positions,
       'positionsHasMore' => $positionsHasMore,
       'selectedPosition' => $selectedPosition,

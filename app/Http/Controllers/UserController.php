@@ -26,7 +26,7 @@ class UserController extends Controller
    *  - Signature (middleware `signed`) mencegah pemalsuan & memberi masa berlaku singkat.
    *  - Nonce sekali-pakai mencegah tautan diputar ulang bila bocor (referrer/riwayat).
    *  - Akun nonaktif & akun yang diblokir ditolak, sama seperti login normal.
-   *  - Tenaga Mitra ditolak: datanya hanya untuk pengikut perjalanan, tanpa akun login.
+   *  - Tenaga Mitra ditolak: datanya hanya untuk perjalanan dinas, tanpa akun login.
    *  - Setiap penggunaan dicatat ke activity log lengkap dengan pelaku (super_admin).
    *
    * Hasilnya harus sama persis dengan login asli, jadi sesi dimulai dari nol seperti
@@ -78,55 +78,8 @@ class UserController extends Controller
   {
     $user->load(['department', 'rank', 'position', 'roles']);
 
-    $search = request('search_trip');
-
-    $tripsAsPelaksanaQuery = \App\Models\SppdRequest::with(['user.department', 'budget', 'category', 'destinations.province', 'destinations.regency'])
-      ->where('user_id', $user->id)
-      ->orderBy('start_date', 'desc');
-
-    $tripsAsFollowerQuery = \App\Models\SppdRequest::with(['user.department', 'budget', 'category', 'destinations.province', 'destinations.regency'])
-      ->whereHas('followers', function ($q) use ($user) {
-        $q->where('user_id', $user->id);
-      })
-      ->orderBy('start_date', 'desc');
-
-    if (! empty($search)) {
-      $tripsAsPelaksanaQuery->where(function ($q) use ($search) {
-        $q->where('purpose', 'like', "%{$search}%")
-          ->orWhere('document_number', 'like', "%{$search}%")
-          ->orWhereHas('destinations.province', function ($pq) use ($search) {
-            $pq->where('name', 'like', "%{$search}%");
-          })
-          ->orWhereHas('destinations.regency', function ($rq) use ($search) {
-            $rq->where('name', 'like', "%{$search}%");
-          })
-          ->orWhereHas('destinations', function ($dq) use ($search) {
-            $dq->where('country', 'like', "%{$search}%")
-              ->orWhere('city', 'like', "%{$search}%");
-          });
-      });
-
-      $tripsAsFollowerQuery->where(function ($q) use ($search) {
-        $q->where('purpose', 'like', "%{$search}%")
-          ->orWhere('document_number', 'like', "%{$search}%")
-          ->orWhereHas('destinations.province', function ($pq) use ($search) {
-            $pq->where('name', 'like', "%{$search}%");
-          })
-          ->orWhereHas('destinations.regency', function ($rq) use ($search) {
-            $rq->where('name', 'like', "%{$search}%");
-          })
-          ->orWhereHas('destinations', function ($dq) use ($search) {
-            $dq->where('country', 'like', "%{$search}%")
-              ->orWhere('city', 'like', "%{$search}%");
-          });
-      });
-    }
-
-    // Fragment: pindah halaman riwayat tetap di kartu riwayat & tab yang sama.
-    $tripsAsPelaksana = $tripsAsPelaksanaQuery->paginate(5, ['*'], 'page_pelaksana')->withQueryString()->fragment('riwayat');
-    $tripsAsFollower = $tripsAsFollowerQuery->paginate(5, ['*'], 'page_pengikut')->withQueryString()->fragment('riwayat-pengikut');
-
-    return view('master.users.show', compact('user', 'tripsAsPelaksana', 'tripsAsFollower'));
+    // Riwayat Perjalanan Dinas dirender komponen Livewire UserTripHistory (pencarian & pagination).
+    return view('master.users.show', compact('user'));
   }
 
   public function edit(User $user)

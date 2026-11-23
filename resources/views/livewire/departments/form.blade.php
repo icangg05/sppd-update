@@ -190,23 +190,38 @@
         </div>
       </header>
       @php
-        // Pilihan rasio di jendela crop: bebas, atau 5:1 sesuai rekomendasi cetak 1000x200 px.
-        $kopRatios = ['Bebas' => null, '5 : 1 (1000×200)' => 5];
+        $kopAccept = 'image/png,image/jpeg,image/webp';
         // Kop dicetak selebar halaman: ruang kosong di sekelilingnya ikut tercetak.
-        $kopTipTitle = 'Crop pas mengikuti isi kop';
-        $kopTip = 'Tepi kotak crop sebaiknya menempel pada logo, tulisan, dan garis kop, tanpa ruang kosong di kiri, atas, kanan, maupun bawah. Ruang kosong ikut tercetak sehingga kop tampak lebih kecil.';
+        $kopHint = 'Maks. ' . app(\App\Services\AppSettings::class)->uploadMaxLabel(true)
+          . '. Rekomendasi 1000x200 piksel, dipotong pas tanpa ruang kosong di sekelilingnya (ruang kosong ikut tercetak).';
+        // Pratinjau kop yang baru diunggah tetapi belum disimpan (hanya berkas gambar yang bisa dipratinjau).
+        $kopPreview = fn ($file) => $file instanceof \Livewire\Features\SupportFileUploads\TemporaryUploadedFile && $file->isPreviewable()
+          ? $file->temporaryUrl() : null;
       @endphp
       <div class="grid grid-cols-1 gap-x-4 gap-y-4 p-5 sm:p-6 md:grid-cols-2">
 
         {{-- Unggah Kop Surat Utama — tersedia untuk semua unit. Sub-unit yang
              dikosongkan akan otomatis mewarisi kop instansi induknya. --}}
         <div class="space-y-1.5 {{ $type === 'dprd' ? 'md:col-span-1' : 'md:col-span-2' }}">
-          <x-form.image-crop wire:model="letterhead" label="Kop Surat Utama / SPPD (PNG/JPG/WEBP)"
-            title="Crop Kop Surat Utama" :ratios="$kopRatios" :tip-title="$kopTipTitle" :tip="$kopTip"
-            hint="{{ $isRoot
-              ? 'Rekomendasi rasio cetak 1000x200 pixel. Setelah memilih gambar, bagian kop dapat di-crop. Kop surat ini digunakan pada dokumen SPPD.'
-              : 'Rekomendasi rasio cetak 1000x200 pixel. Setelah memilih gambar, bagian kop dapat di-crop. Kosongkan untuk mengikuti kop instansi induk.' }}" />
-          {{-- Selama ada hasil crop yang belum disimpan ($letterhead terisi), kop lama/warisan disembunyikan. --}}
+          {{-- x-effect: kosongkan pilihan berkas setelah disimpan / dibatalkan (properti kembali null). --}}
+          <x-form.file wire:model="letterhead" label="Kop Surat Utama / SPPD (PNG/JPG/WEBP)" :accept="$kopAccept"
+            x-data x-effect="$wire.letterhead || ($el.value = '')"
+            :hint="$kopHint . ($isRoot ? ' Digunakan pada dokumen SPPD.' : ' Kosongkan untuk mengikuti kop instansi induk.')" />
+          @if ($previewUrl = $kopPreview($letterhead))
+            <div class="w-full rounded border border-primary-200 bg-primary-50/60 p-2.5">
+              <div class="mb-1.5 flex items-center justify-between gap-2">
+                <p class="text-[10px] font-bold uppercase tracking-wider text-primary-700">Kop Baru (belum disimpan):</p>
+                <x-ui.button type="button" variant="danger-ghost" size="xs" wire:click="$set('letterhead', null)">
+                  <x-slot:icon><i class="fa-solid fa-xmark text-[10px]"></i></x-slot:icon>
+                  Batalkan
+                </x-ui.button>
+              </div>
+              <img src="{{ $previewUrl }}" alt="Pratinjau kop surat utama baru"
+                class="max-h-16 w-full rounded border border-slate-300/70 bg-white object-contain p-1 shadow-sm">
+              <p class="mt-1.5 text-[10px] text-primary-700/80">Gambar ini dipakai setelah formulir disimpan.</p>
+            </div>
+          @endif
+          {{-- Selama ada kop baru yang belum disimpan ($letterhead terisi), kop lama/warisan disembunyikan. --}}
           @if (! $letterhead && $isEdit && $department->letterhead && \Illuminate\Support\Str::contains($department->letterhead, '/'))
             <div class="p-2.5 bg-slate-50 border border-slate-200 rounded w-full">
               <div class="flex items-center justify-between gap-2 mb-1.5">
@@ -234,9 +249,23 @@
         {{-- Kop Surat Kedua — Khusus DPRD --}}
         @if ($type === 'dprd')
           <div class="md:col-span-1 space-y-1.5">
-            <x-form.image-crop wire:model="letterhead_second" label="Kop Surat Kedua / SPT (PNG/JPG/WEBP)"
-              title="Crop Kop Surat Kedua (SPT)" :ratios="$kopRatios" :tip-title="$kopTipTitle" :tip="$kopTip"
-              hint="Kop surat ini digunakan khusus pada dokumen SPT anggota DPRD. Rekomendasi rasio cetak 1000x200 pixel; bagian kop dapat di-crop setelah memilih gambar." />
+            <x-form.file wire:model="letterhead_second" label="Kop Surat Kedua / SPT (PNG/JPG/WEBP)" :accept="$kopAccept"
+              x-data x-effect="$wire.letterhead_second || ($el.value = '')"
+              :hint="$kopHint . ' Digunakan khusus pada dokumen SPT anggota DPRD.'" />
+            @if ($previewUrl = $kopPreview($letterhead_second))
+              <div class="w-full rounded border border-primary-200 bg-primary-50/60 p-2.5">
+                <div class="mb-1.5 flex items-center justify-between gap-2">
+                  <p class="text-[10px] font-bold uppercase tracking-wider text-primary-700">Kop Baru (belum disimpan):</p>
+                  <x-ui.button type="button" variant="danger-ghost" size="xs" wire:click="$set('letterhead_second', null)">
+                    <x-slot:icon><i class="fa-solid fa-xmark text-[10px]"></i></x-slot:icon>
+                    Batalkan
+                  </x-ui.button>
+                </div>
+                <img src="{{ $previewUrl }}" alt="Pratinjau kop surat kedua baru"
+                  class="max-h-16 w-full rounded border border-slate-300/70 bg-white object-contain p-1 shadow-sm">
+                <p class="mt-1.5 text-[10px] text-primary-700/80">Gambar ini dipakai setelah formulir disimpan.</p>
+              </div>
+            @endif
             @if (! $letterhead_second && $isEdit && $department->letterhead_second && \Illuminate\Support\Str::contains($department->letterhead_second, '/'))
               <div class="p-2.5 bg-slate-50 border border-slate-200 rounded w-full">
                 <div class="flex items-center justify-between gap-2 mb-1.5">

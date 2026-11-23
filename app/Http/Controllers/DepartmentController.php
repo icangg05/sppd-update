@@ -26,7 +26,7 @@ class DepartmentController extends Controller
     return view('master.departments.show', compact('department', 'canOpen', 'backUrl'));
   }
 
-  /** Hapus unit (Super Admin): pegawainya dipindah ke unit induk. */
+  /** Hapus unit (Super Admin): pegawainya dipindah ke unit induk (lihat Department::deleteIntoParent). */
   public function destroy(Department $department)
   {
     abort_unless(auth()->user()->hasRole('super_admin'), 403, 'Unit kerja hanya dapat dihapus oleh Super Admin.');
@@ -35,10 +35,8 @@ class DepartmentController extends Controller
       return back()->with('error', "Gagal: {$error}");
     }
 
-    $name = $department->name;
-    $moved = $department->deleteIntoParent();
+    $message = $department->deleteIntoParent();
 
-    return redirect()->route('master.departments.index')
-      ->with('success', "Unit {$name} berhasil dihapus." . ($moved ? " {$moved} pegawai dipindah ke unit induknya." : ''));
+    return redirect()->route('master.departments.index')->with('success', $message);
   }
 }

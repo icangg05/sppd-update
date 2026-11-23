@@ -144,6 +144,12 @@ class Position extends Model
       return null;
     }
 
+    // Role Tenaga Mitra hanya diberikan lewat mode Tenaga Mitra di form Pegawai, tidak diturunkan dari
+    // jabatan — juga setelah ada alur khusus Tenaga Mitra. Pegawai biasa berjabatan ini tetap Staf.
+    if ($this->default_role === User::TENAGA_MITRA_ROLE) {
+      return 'staf';
+    }
+
     // Jabatan kewilayahan di unit yang tidak sesuai (mis. Camat tercatat di
     // sebuah Dinas) tidak memberi role pimpinan — kemungkinan besar salah data.
     if (! $this->fitsDepartment($department)) {

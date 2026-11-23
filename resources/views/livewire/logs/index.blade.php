@@ -15,7 +15,7 @@
           class="mb-1.5 inline-flex items-center gap-1.5 rounded px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-[0.15em] ring-1 ring-inset {{ $isTte ? 'bg-emerald-50 text-emerald-700 ring-emerald-600/15' : 'bg-primary-50 text-primary-700 ring-primary-600/15' }}">
           <i class="fa-solid {{ $isTte ? 'fa-certificate' : 'fa-clock-rotate-left' }} text-[9px]"></i>
           {{ $isTte ? 'Riwayat TTE' : 'Jejak Aktivitas' }}
-          <span class="ml-1 tabular-nums {{ $isTte ? 'text-emerald-600/70' : 'text-primary-600/70' }}">· {{ $totalLogs }}</span>
+          <span class="ml-1 tabular-nums {{ $isTte ? 'text-emerald-600/70' : 'text-primary-600/70' }}">· {{ number_format($totalLogs, 0, ',', '.') }}</span>
         </span>
         <h1 class="text-xl font-bold tracking-tight text-slate-800">{{ $isTte ? 'Logs TTE' : 'Logs Aktivitas' }}</h1>
         <p class="mt-1 text-xs text-slate-500">

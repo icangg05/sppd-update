@@ -6,7 +6,6 @@ use App\Enums\DepartmentType;
 use App\Enums\SppdDomain;
 use App\Livewire\Concerns\InteractsWithToast;
 use App\Models\SppdWorkflow;
-use App\Models\User;
 use App\Services\SppdWorkflowService;
 use Illuminate\Support\Collection;
 use Illuminate\Validation\Rule;
@@ -147,7 +146,7 @@ class WorkflowForm extends Component
         'department_type'   => ['required', 'array', 'min:1'],
         'department_type.*' => [Rule::enum(DepartmentType::class)],
         'applicant_role'    => ['required', 'array', 'min:1'],
-        'applicant_role.*'  => [Rule::exists('roles', 'name'), Rule::notIn([User::TENAGA_MITRA_ROLE])],
+        'applicant_role.*'  => [Rule::exists('roles', 'name')],
         'destination'       => ['required', 'array', 'min:1'],
         'destination.*'     => [Rule::enum(SppdDomain::class)],
         'steps'             => ['required', 'array', 'min:1'],
@@ -233,8 +232,8 @@ class WorkflowForm extends Component
     // Alur khusus satu tipe instansi memakai sebutan role tipe itu (Rumah Sakit: Kepala OPD = Direktur).
     $onlyType = count($this->department_type) === 1 ? DepartmentType::tryFrom((string) array_values($this->department_type)[0]) : null;
     $roleLabelOf = fn ($role) => $onlyType?->roleTitle($role->name) ?? $role->label ?? $role->name;
-    // Tenaga Mitra tidak pernah menjadi pelaksana, jadi bukan role pemohon alur.
-    $roles = Role::where('name', '!=', User::TENAGA_MITRA_ROLE)->orderBy('name')->get();
+    // Termasuk Tenaga Mitra: bisa diberi alur sendiri (tanpa itu mengikuti alur Staf, lihat SppdWorkflowService::findWorkflow).
+    $roles = Role::orderBy('name')->get();
 
     // Irisan ditampilkan langsung saat centang diubah; null (data lama) = semua.
     $labels = fn (?array $values, \Closure $label) => $values === null ? 'Semua' : collect($values)->map($label)->implode(', ');

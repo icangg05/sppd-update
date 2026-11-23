@@ -107,6 +107,17 @@ class DepartmentForm extends Component
     }
   }
 
+  // Kop langsung divalidasi begitu terunggah (format & ukuran), tidak menunggu tombol Simpan.
+  public function updatedLetterhead(): void
+  {
+    $this->validateOnly('letterhead');
+  }
+
+  public function updatedLetterheadSecond(): void
+  {
+    $this->validateOnly('letterhead_second');
+  }
+
   private function syncTypeFromParent(): void
   {
     $parent = $this->parent_id ? Department::find($this->parent_id) : null;
@@ -273,29 +284,44 @@ class DepartmentForm extends Component
   private function storeLetterheads(Department $dept): void
   {
     $files = [];
+    $oldFiles = [];
 
     if ($this->letterhead) {
-      $this->deleteOldFile($dept->letterhead);
-      $files['letterhead'] = $this->storeLetterhead($this->letterhead, "{$dept->id}_primary");
+      $oldFiles[] = $dept->letterhead;
+      $files['letterhead'] = $this->storeLetterhead($this->letterhead, "{$dept->id}_primary", $dept->letterhead);
     }
 
     if ($this->letterhead_second && $dept->type === DepartmentType::DPRD) {
-      $this->deleteOldFile($dept->letterhead_second);
-      $files['letterhead_second'] = $this->storeLetterhead($this->letterhead_second, "{$dept->id}_secondary");
+      $oldFiles[] = $dept->letterhead_second;
+      $files['letterhead_second'] = $this->storeLetterhead($this->letterhead_second, "{$dept->id}_secondary", $dept->letterhead_second);
     }
 
     if ($files) {
       $dept->update($files);
+
+      // Berkas lama baru dihapus setelah path barunya tersimpan, agar kop tidak hilang bila gagal di tengah.
+      foreach ($oldFiles as $path) {
+        $this->deleteOldFile($path);
+      }
     }
   }
 
   /**
    * Kop surat dicetak ke PDF: format dipertahankan (PNG transparan tetap PNG) dengan resolusi cetak.
-   * Di bawah 700 KB disimpan apa adanya agar hasil crop tidak buram karena dikompres ulang.
+   * Di bawah 700 KB disimpan apa adanya agar tulisan kop tidak buram karena dikompres ulang.
+   *
+   * Nama berkas diberi kode acak 6 digit di setiap unggahan (mis. "36_primary_482915.webp"): server
+   * produksi berada di belakang Cloudflare yang meng-cache gambar berjam-jam, jadi nama yang sama akan
+   * terus menampilkan kop lama walau berkasnya sudah diganti.
    */
-  private function storeLetterhead(UploadedFile $file, string $name): string
+  private function storeLetterhead(UploadedFile $file, string $name, ?string $oldPath): string
   {
-    return app(ImageCompressor::class)->store($file, 'kop-surat', name: $name, keepFormat: true,
+    // Kode diacak ulang bila sama dengan kop lama: berkas baru akan menimpanya lalu ikut terhapus.
+    do {
+      $filename = $name . '_' . sprintf('%06d', random_int(0, 999_999));
+    } while ($oldPath && str_starts_with(basename($oldPath), $filename . '.'));
+
+    return app(ImageCompressor::class)->store($file, 'kop-surat', name: $filename, keepFormat: true,
       maxDimension: ImageCompressor::LETTERHEAD_DIMENSION, compressFromKb: ImageCompressor::LETTERHEAD_COMPRESS_FROM_KB);
   }
 

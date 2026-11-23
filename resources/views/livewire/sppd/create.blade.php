@@ -151,10 +151,21 @@
 											:class="highlighted === {{ $loop->index }}
 												? 'bg-primary-100 text-primary-800'
 												: ({{ $user_id == $u->id ? 'true' : 'false' }} ? 'bg-primary-50 font-semibold text-primary-700' : 'text-slate-700 hover:bg-primary-50')">
-											@php $prefix = $u->isDprdMember() ? 'Anggota DPRD' : $u->nip; @endphp
+											@php
+												$prefix = $u->isDprdMember() ? 'Anggota DPRD' : $u->nip;
+												// Nama jabatan, atau label role bila jabatan belum diisi (tidak diulang bila sama dengan awalan).
+												$jabatan = $u->jabatanLabel('');
+											@endphp
 											{{ trim(($prefix ? $prefix . ' - ' : '') . $u->name) }}
+											@if ($jabatan !== '' && $jabatan !== $prefix)
+												<span class="block wrap-break-word text-[11px] font-normal text-slate-600">
+													{{ $jabatan }}@if ($u->isTenagaMitra() && $u->position)
+														<span class="font-semibold text-amber-700">· Tenaga Mitra</span>
+													@endif
+												</span>
+											@endif
 											@if ($origin = $userOrigins[$u->id] ?? null)
-												<span class="block truncate text-[11px] font-normal text-slate-500">
+												<span class="block wrap-break-word text-[11px] font-normal text-slate-500">
 													<span class="font-semibold text-slate-600">{{ $origin['instansi'] }}</span>@if ($origin['unit']) › {{ $origin['unit'] }}@endif
 												</span>
 											@endif
@@ -176,6 +187,18 @@
 					@error('user_id')
 						<p class="mt-1 text-xs font-semibold text-red-600">{{ $message }}</p>
 					@enderror
+					@php $selectedJabatan = $selectedUser?->jabatanLabel('') ?? ''; @endphp
+					@if ($selectedJabatan !== '' && $selectedJabatan !== $selectedPrefix)
+						<p class="mt-1.5 flex items-start gap-1.5 text-xs text-slate-500">
+							<i class="fa-solid fa-id-badge mt-0.5 text-[10px] text-slate-400"></i>
+							<span>
+								Jabatan: <strong class="font-semibold text-slate-700">{{ $selectedJabatan }}</strong>
+								@if ($selectedUser->isTenagaMitra() && $selectedUser->position)
+									<span class="font-semibold text-amber-700">· Tenaga Mitra</span>
+								@endif
+							</span>
+						</p>
+					@endif
 					@if ($pelaksanaOrigin)
 						<p class="mt-1.5 flex items-start gap-1.5 text-xs text-slate-500">
 							<i class="fa-solid fa-building mt-0.5 text-[10px] text-slate-400"></i>

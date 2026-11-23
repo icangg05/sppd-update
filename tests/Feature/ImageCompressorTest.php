@@ -107,7 +107,7 @@ class ImageCompressorTest extends TestCase
         $options = ['keepFormat' => true, 'maxDimension' => ImageCompressor::LETTERHEAD_DIMENSION,
             'compressFromKb' => ImageCompressor::LETTERHEAD_COMPRESS_FROM_KB];
 
-        // Hasil crop browser (JPEG kualitas tinggi) yang biasanya dikompres ulang ke kualitas 80.
+        // Kop JPEG kualitas tinggi yang biasanya dikompres ulang ke kualitas 80.
         $small = $this->noisyImage(1600, 320, 'jpg');
         $this->assertLessThan(700 * 1024, strlen($small));
         $this->assertNotNull($compressor->compress($this->upload('kop.jpg', $small)));

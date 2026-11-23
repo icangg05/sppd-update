@@ -13,7 +13,7 @@
           class="mb-1.5 inline-flex items-center gap-1.5 rounded bg-violet-50 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-[0.15em] text-violet-700 ring-1 ring-inset ring-violet-600/15">
           <i class="fa-solid fa-user-shield text-[9px]"></i>
           Hak Akses
-          <span class="ml-1 tabular-nums text-violet-600/70">· {{ $roles->total() }}</span>
+          <span class="ml-1 tabular-nums text-violet-600/70">· {{ number_format($roles->total(), 0, ',', '.') }}</span>
         </span>
         <h1 class="text-xl font-bold tracking-tight text-slate-800">Kelola Role</h1>
         <p class="mt-1 text-xs text-slate-500">Atur hak akses peran pengguna dalam sistem</p>

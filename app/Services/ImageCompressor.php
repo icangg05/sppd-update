@@ -28,9 +28,8 @@ class ImageCompressor
   public const LETTERHEAD_DIMENSION = 2480;
 
   /**
-   * Kop surat di bawah ukuran ini (KB) disimpan apa adanya. Hasil crop di browser sudah dibatasi
-   * LETTERHEAD_DIMENSION; menulis ulangnya (JPEG/WebP kualitas 80) justru membuat tulisan dan
-   * garis kop buram saat dicetak.
+   * Kop surat di bawah ukuran ini (KB) disimpan apa adanya: menulis ulangnya (JPEG/WebP kualitas 80)
+   * justru membuat tulisan dan garis kop buram saat dicetak.
    */
   public const LETTERHEAD_COMPRESS_FROM_KB = 700;
 

@@ -60,8 +60,21 @@ class SppdWorkflowService
   /** Workflow aktif yang berlaku bagi pelaksana dan domain perjalanan: yang paling spesifik lebih dulu. */
   public function findWorkflow(User $pelaksana, ?string $destination): ?SppdWorkflow
   {
-    $departmentType = $pelaksana->department?->type?->value;
     $role = $pelaksana->roles->first()?->name;
+    $workflow = $this->workflowForRole($pelaksana, $role, $destination);
+
+    // Tenaga Mitra yang belum diberi alur sendiri mengikuti alur Staf unit kerjanya.
+    if (! $workflow && $role === User::TENAGA_MITRA_ROLE) {
+      $workflow = $this->workflowForRole($pelaksana, 'staf', $destination);
+    }
+
+    return $workflow;
+  }
+
+  /** Workflow aktif untuk tipe instansi pelaksana, role pemohon $role, dan domain perjalanan. */
+  private function workflowForRole(User $pelaksana, ?string $role, ?string $destination): ?SppdWorkflow
+  {
+    $departmentType = $pelaksana->department?->type?->value;
 
     return SppdWorkflow::where('is_active', true)
       ->where(function ($q) use ($departmentType) {

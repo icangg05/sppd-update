@@ -22,14 +22,7 @@ class RankIndex extends Component
   public string $groupFilter = '';
 
   // Golongan/ruang kepangkatan PNS (I/a s.d. IV/e) + golongan PPPK (I s.d. XVII).
-  public array $groupOptions = [
-    'I/a', 'I/b', 'I/c', 'I/d',
-    'II/a', 'II/b', 'II/c', 'II/d',
-    'III/a', 'III/b', 'III/c', 'III/d',
-    'IV/a', 'IV/b', 'IV/c', 'IV/d', 'IV/e',
-    'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX',
-    'X', 'XI', 'XII', 'XIII', 'XIV', 'XV', 'XVI', 'XVII',
-  ];
+  public array $groupOptions = Rank::GROUPS;
 
   // Form tambah / edit
   public bool $showFormModal = false;
@@ -168,16 +161,8 @@ class RankIndex extends Component
 
   public function render()
   {
-    // Golongan terendah → tertinggi mengikuti urutan $groupOptions (PNS I/a–IV/e, lalu PPPK I–XVII),
-    // bukan urutan abjad (yang menaruh IX sebelum VI). Tanpa golongan di akhir. CASE dipakai agar
-    // berjalan di MySQL maupun SQLite (FIELD() hanya ada di MySQL).
-    $groupColumn = (new Rank)->getConnection()->getQueryGrammar()->wrap('group');
-    $query = Rank::withCount('users')
-      ->orderByRaw(
-        "CASE {$groupColumn} " . str_repeat('WHEN ? THEN ? ', count($this->groupOptions)) . 'ELSE ? END',
-        [...collect($this->groupOptions)->flatMap(fn ($group, $i) => [$group, $i])->all(), count($this->groupOptions)],
-      )
-      ->orderBy('name');
+    // Golongan terendah → tertinggi (PNS I/a–IV/e, lalu PPPK I–XVII).
+    $query = Rank::withCount('users')->orderByGroup();
 
     if ($this->search !== '') {
       $query->where('name', 'like', "%{$this->search}%");

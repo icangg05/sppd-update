@@ -507,10 +507,13 @@ class UsersIndex extends Component
       : collect();
 
     // Role yang tersedia (dipakai user) pada konteks halaman ini & lingkup user —
-    // untuk opsi filter searchable select role.
+    // untuk opsi filter searchable select role. Tenaga Mitra selalu ditawarkan di daftar
+    // Pegawai (mode tersendiri di form Pegawai), walau belum ada yang terdaftar.
+    $alwaysListedRoles = ($this->isDprd() || $this->isKepalaDaerah()) ? [] : [User::TENAGA_MITRA_ROLE];
     $availableRoles = \Spatie\Permission\Models\Role::query()
       ->where('name', '!=', 'super_admin')
-      ->whereHas('users', fn($q) => $this->applyUserScope($q))
+      ->where(fn($q) => $q->whereHas('users', fn($u) => $this->applyUserScope($u))
+        ->orWhereIn('name', $alwaysListedRoles))
       ->orderBy('label')
       ->get(['id', 'name', 'label']);
 

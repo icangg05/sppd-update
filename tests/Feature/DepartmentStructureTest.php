@@ -5,7 +5,10 @@ namespace Tests\Feature;
 use App\Enums\DepartmentType;
 use App\Livewire\DepartmentForm;
 use App\Livewire\DepartmentIndex;
+use App\Models\Budget;
 use App\Models\Department;
+use App\Models\SppdCategory;
+use App\Models\SppdRequest;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
@@ -197,7 +200,87 @@ class DepartmentStructureTest extends TestCase
         $this->assertNull(Department::find($bidang->id));
         $this->assertSame($dinas->id, $staf->fresh()->department_id);
 
-        // Unit yang punya akun Admin OPD ditolak: lingkup admin akan melebar ke unit induk.
+        // Unit yang punya akun Admin OPD bersama pegawai lain ditolak: lingkup admin akan melebar ke unit induk.
+        $this->user('staf', $admin->department);
         $this->assertStringContainsString('Admin OPD', $admin->department->deletionError());
+    }
+
+    public function test_super_admin_menghapus_instansi_yang_hanya_berisi_satu_admin(): void
+    {
+        $dinas = $this->dept('Dinas Kosong');
+        $admin = $this->user('admin_opd', $dinas);
+
+        Livewire::actingAs($this->user('super_admin'))
+            ->test(DepartmentIndex::class)
+            ->call('confirmDelete', $dinas->id)
+            ->assertSet('deletingAdmin', "{$admin->name} ({$admin->username})")
+            ->assertSee('ikut dihapus bersama unitnya')
+            ->call('delete');
+
+        $this->assertNull(Department::find($dinas->id));
+        $this->assertNull(User::find($admin->id));
+    }
+
+    public function test_super_admin_menghapus_sub_unit_yang_hanya_berisi_satu_admin(): void
+    {
+        $dinas  = $this->dept('Dinas A');
+        $bidang = $this->dept('Bidang Umum', $dinas);
+        $admin  = $this->user('admin_opd', $bidang);
+
+        Livewire::actingAs($this->user('super_admin'))
+            ->test(DepartmentIndex::class)
+            ->call('confirmDelete', $bidang->id)
+            ->call('delete');
+
+        $this->assertNull(Department::find($bidang->id));
+        // Akun admin dihapus, tidak dipindah ke unit induk (lingkupnya akan melebar).
+        $this->assertNull(User::find($admin->id));
+    }
+
+    public function test_instansi_berisi_admin_dan_pegawai_lain_tetap_ditolak(): void
+    {
+        $dinas = $this->dept('Dinas A');
+        $admin = $this->user('admin_opd', $dinas);
+        $this->user('staf', $dinas);
+
+        Livewire::actingAs($this->user('super_admin'))
+            ->test(DepartmentIndex::class)
+            ->call('confirmDelete', $dinas->id)
+            ->assertSet('deletingAdmin', null)
+            ->call('delete');
+
+        $this->assertNotNull(Department::find($dinas->id));
+        $this->assertNotNull(User::find($admin->id));
+    }
+
+    public function test_admin_yang_terkait_sppd_tidak_ikut_dihapus(): void
+    {
+        $dinas = $this->dept('Dinas A');
+        $admin = $this->user('admin_opd', $dinas);
+
+        // Anggaran di instansi lain agar yang menahan penghapusan hanya data SPPD admin.
+        $budget = new Budget(['department_id' => $this->dept('Dinas Lain')->id, 'description' => 'Perjalanan dinas', 'year' => now()->year]);
+        $budget->save();
+        SppdRequest::create([
+            'user_id'     => $this->user('staf')->id,
+            'creator_id'  => $admin->id,
+            'budget_id'   => $budget->id,
+            'category_id' => SppdCategory::create(['name' => 'Koordinasi'])->id,
+            'purpose'     => 'Rapat koordinasi',
+            'start_date'  => now(),
+            'end_date'    => now()->addDays(2),
+            'domain'      => 'lddp',
+        ]);
+
+        $this->assertStringContainsString('terkait data SPPD', $dinas->deletionError());
+
+        Livewire::actingAs($this->user('super_admin'))
+            ->test(DepartmentIndex::class)
+            ->call('confirmDelete', $dinas->id)
+            ->call('delete');
+
+        $this->assertNotNull(Department::find($dinas->id));
+        $this->assertNotNull(User::find($admin->id));
+        $this->assertSame(1, SppdRequest::count());
     }
 }

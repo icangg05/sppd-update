@@ -100,6 +100,40 @@
 			vertical-align: top;
 		}
 
+		/* Poin a./b./c.: huruf di kolom selebar tetap, isian panjang turun baris sejajar dengan
+		   teksnya (indentasi gantung), bukan kembali ke bawah huruf. Baris <br> di dalamnya ikut sejajar. */
+		.pt {
+			padding-left: 10pt;
+			text-indent: -10pt;
+		}
+
+		.pt .lt {
+			display: inline-block;
+			width: 10pt;
+			text-indent: 0;
+			vertical-align: top;
+		}
+
+		/* Satu nomor yang dipecah per poin (baris 6, 7, 9): tiap poin satu <tr> agar label kiri
+		   dan isian kanan tetap sejajar walau isian turun baris. Garis & jarak antar-poin dihapus
+		   supaya tampak seperti satu sel. */
+		.main-table tr.sub-first td.sub {
+			border-bottom: none;
+			padding-bottom: 0;
+		}
+
+		.main-table tr.sub-mid td.sub {
+			border-top: none;
+			border-bottom: none;
+			padding-top: 0;
+			padding-bottom: 0;
+		}
+
+		.main-table tr.sub-last td.sub {
+			border-top: none;
+			padding-top: 0;
+		}
+
 		.no-col {
 			width: 20px;
 			text-align: center;
@@ -235,24 +269,21 @@
 				<tr>
 					<td rowspan="3" style="width: 1%; text-align: center; vertical-align: top;">3.</td>
 					<td style="width: 46%; border-bottom: none;">
-						a. &nbsp;Pangkat dan Golongan ruang gaji<br>
-						&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;menurut PP No. 5 Tahun 2024<br>
-						&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;dan PP No. 11 Tahun 2024
+						<div class="pt"><span class="lt">a. </span>Pangkat dan Golongan ruang gaji<br>menurut PP No. 5 Tahun 2024<br>dan PP No. 11 Tahun 2024</div>
 					</td>
 					<td style="width: 54%; border-bottom: none;">
-						a. &nbsp;{{ filled($person->rankName) || filled($person->rankGroup) ? $person->rankName . ' - ' . $person->rankGroup : '-' }}
+						<div class="pt"><span class="lt">a. </span>{{ filled($person->rankName) || filled($person->rankGroup) ? $person->rankName . ' - ' . $person->rankGroup : '-' }}</div>
 					</td>
 				</tr>
 				<tr>
-					<td style="border-top: none; border-bottom: none;">b. &nbsp;Jabatan / Instansi</td>
+					<td style="border-top: none; border-bottom: none;"><div class="pt"><span class="lt">b. </span>Jabatan / Instansi</div></td>
 					<td style="border-top: none; border-bottom: none;">
-						b. <span style="text-transform: uppercase">
-							{{ $person->isDprdMember() ? $person->dprdJabatanLabel() : ($pdfData['travel_position'] ?: $person->jabatanLabel()) }}</span>
+						<div class="pt"><span class="lt">b. </span><span style="text-transform: uppercase">{{ $person->isDprdMember() ? $person->dprdJabatanLabel() : ($pdfData['travel_position'] ?: $person->jabatanLabel()) }}</span></div>
 					</td>
 				</tr>
 				<tr>
-					<td style="border-top: none;">c. &nbsp;Tingkat Biaya Perjalanan Dinas</td>
-					<td style="border-top: none;">c. &nbsp;-</td>
+					<td style="border-top: none;"><div class="pt"><span class="lt">c. </span>Tingkat Biaya Perjalanan Dinas</div></td>
+					<td style="border-top: none;"><div class="pt"><span class="lt">c. </span>-</div></td>
 				</tr>
 				<tr>
 					<td style="width: 1%; text-align: center;">4.</td>
@@ -264,31 +295,28 @@
 					<td>Alat angkutan yang dipergunakan</td>
 					<td>{{ $sppd->transport_name }}</td>
 				</tr>
-				<tr>
-					<td style="width: 1%; text-align: center;">6.</td>
-					<td>
-						a. &nbsp;Tempat Berangkat<br>
-						b. &nbsp;Tempat Tujuan
-					</td>
-					{{-- Indentasi gantung: isian yang panjang turun baris sejajar dengan teks, bukan di bawah "a."/"b.". --}}
-					<td>
-						<div style="padding-left: 10pt; text-indent: -10pt;">a. &nbsp;{{ $sppd->departure_place ?? '-' }}</div>
-						{{-- Tujuan luar negeri sudah memuat koma ("Alamat, Kota, Negara"), jadi antartujuan dipisah titik koma. --}}
-						<div style="padding-left: 10pt; text-indent: -10pt;">b. &nbsp;{{ $sppd->destinations->pluck('full_address')->filter()->implode($sppd->domain === \App\Enums\SppdDomain::LUAR_NEGERI ? '; ' : ', ') }}</div>
-					</td>
+				<tr class="sub-first">
+					<td rowspan="2" style="width: 1%; text-align: center;">6.</td>
+					<td class="sub"><div class="pt"><span class="lt">a. </span>Tempat Berangkat</div></td>
+					<td class="sub"><div class="pt"><span class="lt">a. </span>{{ $sppd->departure_place ?? '-' }}</div></td>
 				</tr>
-				<tr>
-					<td style="width: 1%; text-align: center;">7.</td>
-					<td>
-						a. &nbsp;Lamanya Perjalanan Dinas<br>
-						b. &nbsp;Tanggal berangkat<br>
-						c. &nbsp;Tanggal harus kembali
-					</td>
-					<td>
-						a. &nbsp;{{ $pdfData['duration'] }} Hari<br>
-						b. &nbsp;{{ \Carbon\Carbon::parse($sppd->start_date)->translatedFormat('d F Y') }}<br>
-						c. &nbsp;{{ \Carbon\Carbon::parse($sppd->end_date)->translatedFormat('d F Y') }}
-					</td>
+				<tr class="sub-last">
+					<td class="sub"><div class="pt"><span class="lt">b. </span>Tempat Tujuan</div></td>
+					{{-- Tujuan luar negeri sudah memuat koma ("Alamat, Kota, Negara"), jadi antartujuan dipisah titik koma. --}}
+					<td class="sub"><div class="pt"><span class="lt">b. </span>{{ $sppd->destinations->pluck('full_address')->filter()->implode($sppd->domain === \App\Enums\SppdDomain::LUAR_NEGERI ? '; ' : ', ') }}</div></td>
+				</tr>
+				<tr class="sub-first">
+					<td rowspan="3" style="width: 1%; text-align: center;">7.</td>
+					<td class="sub"><div class="pt"><span class="lt">a. </span>Lamanya Perjalanan Dinas</div></td>
+					<td class="sub"><div class="pt"><span class="lt">a. </span>{{ $pdfData['duration'] }} Hari</div></td>
+				</tr>
+				<tr class="sub-mid">
+					<td class="sub"><div class="pt"><span class="lt">b. </span>Tanggal berangkat</div></td>
+					<td class="sub"><div class="pt"><span class="lt">b. </span>{{ \Carbon\Carbon::parse($sppd->start_date)->translatedFormat('d F Y') }}</div></td>
+				</tr>
+				<tr class="sub-last">
+					<td class="sub"><div class="pt"><span class="lt">c. </span>Tanggal harus kembali</div></td>
+					<td class="sub"><div class="pt"><span class="lt">c. </span>{{ \Carbon\Carbon::parse($sppd->end_date)->translatedFormat('d F Y') }}</div></td>
 				</tr>
 				<tr>
 					<td style="width: 1%; text-align: center;">8.</td>
@@ -297,19 +325,18 @@
 						Keterangan
 					</td>
 				</tr>
-				<tr>
-					<td style="width: 1%; text-align: center;">9.</td>
-					<td>
-						Pembebanan Anggaran<br>
-						a. &nbsp;Instansi<br>
-						b. &nbsp;Mata Anggaran
-					</td>
-					<td>
-						<br>
-						a. &nbsp;{{ $user->department->name }}<br>
-						b. &nbsp;{{ $sppd->budget->account_code ?? '-' }}<br>
-						&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;{{ $sppd->budget->source }}
-					</td>
+				<tr class="sub-first">
+					<td rowspan="3" style="width: 1%; text-align: center;">9.</td>
+					<td class="sub">Pembebanan Anggaran</td>
+					<td class="sub"></td>
+				</tr>
+				<tr class="sub-mid">
+					<td class="sub"><div class="pt"><span class="lt">a. </span>Instansi</div></td>
+					<td class="sub"><div class="pt"><span class="lt">a. </span>{{ $user->department->name }}</div></td>
+				</tr>
+				<tr class="sub-last">
+					<td class="sub"><div class="pt"><span class="lt">b. </span>Mata Anggaran</div></td>
+					<td class="sub"><div class="pt"><span class="lt">b. </span>{{ $sppd->budget->account_code ?? '-' }}<br>{{ $sppd->budget->source }}</div></td>
 				</tr>
 				<tr>
 					<td style="width: 1%; text-align: center;">10.</td>

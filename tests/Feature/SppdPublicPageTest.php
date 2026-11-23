@@ -116,7 +116,7 @@ class SppdPublicPageTest extends TestCase
             ->assertDontSee('Dokumen pendukung');
     }
 
-    public function test_uraian_telaah_dan_tanggal_pengajuan_tampil(): void
+    public function test_uraian_telaah_tampil_tanpa_tanggal_pengajuan(): void
     {
         $this->withoutVite();
         $sppd = $this->sppd();
@@ -131,7 +131,8 @@ class SppdPublicPageTest extends TestCase
             ->assertSeeInOrder(['Persoalan', 'Jadwal layanan belum sinkron'])
             ->assertSeeInOrder(['Fakta-fakta yang mempengaruhi', 'Ada tiga terminal baru'])
             ->assertSeeInOrder(['Analisis', 'Perlu koordinasi langsung'])
-            ->assertSeeInOrder(['Tanggal pengajuan', $sppd->created_at->translatedFormat('d M Y H:i') . ' WITA']);
+            // Tanggal pengajuan sengaja tidak ditampilkan di halaman publik.
+            ->assertDontSee('Tanggal pengajuan');
     }
 
     public function test_kepada_adalah_penandatangan_spt(): void

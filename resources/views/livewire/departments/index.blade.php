@@ -13,7 +13,7 @@
           class="mb-1.5 inline-flex items-center gap-1.5 rounded bg-primary-50 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-[0.15em] text-primary-700 ring-1 ring-inset ring-primary-600/15">
           <i class="fa-solid fa-network-wired text-[9px]"></i>
           {{ $isSuperAdmin ? 'Struktur Instansi' : 'Unit Kerja' }}
-          <span class="ml-1 tabular-nums text-primary-600/70">· {{ count($rows) }}</span>
+          <span class="ml-1 tabular-nums text-primary-600/70">· {{ number_format(count($rows), 0, ',', '.') }}</span>
         </span>
         <h1 class="text-xl font-bold tracking-tight text-slate-800">
           {{ $isSuperAdmin ? 'Data Instansi' : 'Manajemen Unit Kerja' }}
@@ -663,6 +663,13 @@
         <span class="font-bold text-slate-800">{{ $deletingName ?? 'unit kerja ini' }}</span>?
         Data yang sudah dihapus tidak dapat dikembalikan.
       </p>
+
+      @if ($deletingAdmin)
+        <x-ui.alert variant="warning">
+          Unit ini hanya berisi akun Admin OPD <span class="font-semibold">{{ $deletingAdmin }}</span>.
+          Akun tersebut ikut dihapus bersama unitnya.
+        </x-ui.alert>
+      @endif
 
       <div class="flex items-center justify-end gap-2 pt-1">
         <x-ui.button type="button" variant="secondary" wire:click="closeDeleteModal">

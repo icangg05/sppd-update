@@ -13,7 +13,7 @@
           class="mb-1.5 inline-flex items-center gap-1.5 rounded bg-primary-50 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-[0.15em] text-primary-700 ring-1 ring-inset ring-primary-600/15">
           <i class="fa-solid fa-database text-[9px]"></i>
           Master Jabatan
-          <span class="ml-1 tabular-nums text-primary-600/70">· {{ $positions->total() }}</span>
+          <span class="ml-1 tabular-nums text-primary-600/70">· {{ number_format($positions->total(), 0, ',', '.') }}</span>
         </span>
         <h1 class="text-xl font-bold tracking-tight text-slate-800">Kelola Data Jabatan</h1>
         <p class="mt-1 text-xs text-slate-500">
