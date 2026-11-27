@@ -21,6 +21,8 @@ use Illuminate\Database\Seeder;
  *  - Rumah Sakit: Sekretaris → Direktur (role Kepala OPD). Direktur ke luar daerah
  *    lanjut ke Kepala Dinas Kesehatan (tahap eksternal, lihat
  *    SppdWorkflowService::EXTERNAL_STEP_ROLES) yang menandatangani SPT.
+ *  - Kadis & Sekretaris OPD beranggaran Setda (akun kedua di unit Setda): Kabag → Asisten →
+ *    Sekda (SPPD); dalam daerah Sekda juga menandatangani SPT, selain itu Wali Kota.
  *  - Tingkat persetujuan terendah Kabid/Irban/Kabag. Staf & Kasubag selalu melewati
  *    tahap Kabid, termasuk yang langsung di bawah Sekretaris/Asisten/Sekwan (Kabid-nya
  *    dipilih saat membuat SPPD).
@@ -245,6 +247,38 @@ class SppdWorkflowSeeder extends Seeder
         'applicant_role'  => ['kabid_irban_kabag'],
         'destination'     => self::LUAR_NEGERI,
         'steps'           => [self::step('asisten'), self::step('sekda', sppd: true), self::step('walikota', spt: true)],
+      ],
+      // Kadis yang perjalanannya dibiayai anggaran Setda: akun keduanya tercatat di unit Setda
+      // dengan role Kepala OPD (role bersama, config role_uniqueness.shared_in_unit_types).
+      // Dalam daerah selesai di Sekda; luar daerah & luar negeri SPT-nya oleh Wali Kota.
+      [
+        'name'            => 'Kepala OPD Beranggaran Setda — Dalam Daerah',
+        'department_type' => self::SETDA,
+        'applicant_role'  => ['kepala_opd'],
+        'destination'     => self::DALAM_DAERAH,
+        'steps'           => [$kabid, self::step('asisten'), self::step('sekda', spt: true, sppd: true)],
+      ],
+      [
+        'name'            => 'Kepala OPD Beranggaran Setda — Luar Daerah & Luar Negeri',
+        'department_type' => self::SETDA,
+        'applicant_role'  => ['kepala_opd'],
+        'destination'     => [...self::LUAR_DAERAH, ...self::LUAR_NEGERI],
+        'steps'           => [$kabid, self::step('asisten'), self::step('sekda', sppd: true), self::step('walikota', spt: true)],
+      ],
+      // Sekretaris OPD beranggaran Setda: perlakuan sama dengan Kadis di atas.
+      [
+        'name'            => 'Sekretaris OPD Beranggaran Setda — Dalam Daerah',
+        'department_type' => self::SETDA,
+        'applicant_role'  => ['sekretaris_opd'],
+        'destination'     => self::DALAM_DAERAH,
+        'steps'           => [$kabid, self::step('asisten'), self::step('sekda', spt: true, sppd: true)],
+      ],
+      [
+        'name'            => 'Sekretaris OPD Beranggaran Setda — Luar Daerah & Luar Negeri',
+        'department_type' => self::SETDA,
+        'applicant_role'  => ['sekretaris_opd'],
+        'destination'     => [...self::LUAR_DAERAH, ...self::LUAR_NEGERI],
+        'steps'           => [$kabid, self::step('asisten'), self::step('sekda', sppd: true), self::step('walikota', spt: true)],
       ],
       [
         'name'            => 'Wali Kota, Wakil Wali Kota, Sekda & Asisten',

@@ -77,6 +77,11 @@
 			vertical-align: top;
 		}
 
+		/* Label & titik dua sejajar baris pertama saat nama tempat panjang (lebih dari satu baris). */
+		.waktu-tempat-table td {
+			vertical-align: top;
+		}
+
 		/* Footer dokumen: gaya lebih halus (abu-abu) khas footer dokumen,
 		   position fixed => diulang Dompdf di SETIAP halaman. */
 		.footer-note {
@@ -151,7 +156,7 @@
 
 			<li style="margin-bottom: 15px;">
 				Waktu dan Tempat Pelaksanaan :<br />
-				<table>
+				<table class="waktu-tempat-table">
 					<tr>
 						<td style="width: 90px;">Hari/Tanggal</td>
 						<td style="padding: 0 10px;">:</td>
@@ -167,11 +172,8 @@
 					<tr>
 						<td style="width: 90px;">Tempat</td>
 						<td style="padding: 0 10px;">:</td>
-						<td>
-							@foreach ($sppd->destinations as $dest)
-								{{ $dest->place_name }}{{ !$loop->last ? ', ' : '' }}
-							@endforeach
-						</td>
+						{{-- Nama tempat yang diketik manual, bukan nama kabupaten/kota; banyak tujuan cukup dipisah koma. --}}
+						<td>{{ $sppd->destinations->pluck('full_address')->filter()->implode(', ') . '.' }}</td>
 					</tr>
 				</table>
 			</li>

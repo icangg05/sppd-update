@@ -279,13 +279,14 @@ class SppdIndex extends Component
   }
 
   /**
-   * Pilihan filter Instansi, urut pohon struktur dengan tanda kedalaman ("— "): Super Admin
+   * Pilihan filter Instansi, urut pohon struktur dengan kedalaman (`depth`, digambar bercabang
+   * oleh searchable-select): Super Admin
    * semua unit kerja; selain itu unitnya sendiri beserta turunan dalam zona datanya.
    * Hanya unit yang punya data perjalanan (dirinya atau sub-unit yang ikut tersaring, lihat
    * instansiFilterIds); unit yang sedang dipilih tetap tampil. Kedalaman dihitung dari induk
    * yang tampil, jadi Kelurahan yang Kecamatannya tanpa data tidak menggantung menjorok.
    *
-   * @return list<array{value: string, label: string}>
+   * @return list<array{value: string, label: string, depth: int}>
    */
   private function instansiOptions(): array
   {
@@ -318,7 +319,7 @@ class SppdIndex extends Component
         $shown = $id === $selected || collect($this->instansiFilterIds($id))
           ->contains(fn (int $unitId) => $withTrips->has($unitId) && ($allowed === null || $allowed->contains($unitId)));
         if ($shown) {
-          $options[] = ['value' => (string) $id, 'label' => str_repeat('— ', $depth) . $department->name];
+          $options[] = ['value' => (string) $id, 'label' => $department->name, 'depth' => $depth];
         }
         $walk($this->departmentsByParent()->get($id, collect()), $shown ? $depth + 1 : $depth);
       }

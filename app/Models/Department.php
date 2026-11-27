@@ -58,6 +58,48 @@ class Department extends Model
   }
 
   /**
+   * Role yang di unit bertipe ini boleh dipegang banyak pegawai (config
+   * role_uniqueness.shared_in_unit_types), mis. Kepala OPD di unit Setda = Kadis yang
+   * dibiayai anggaran Setda, bukan pimpinan unit itu.
+   */
+  public function sharesRole(string $role): bool
+  {
+    return in_array($this->type?->value, config("role_uniqueness.shared_in_unit_types.{$role}", []), true);
+  }
+
+  /**
+   * Opsi unit kerja berbentuk pohon untuk x-form.searchable-select (kunci `depth`
+   * membuat daftarnya digambar bercabang). Satu query, urut seperti halaman unit kerja.
+   *
+   * $only membatasi unit yang tampil. Induk yang tidak termasuk dilewati dan kedalaman
+   * turunannya dihitung dari induk yang tampil, jadi unit admin OPD menjadi akar dan
+   * sub-unit yang induknya tidak tampil tidak menggantung menjorok.
+   *
+   * @param  iterable<int|string>|null  $only
+   * @return list<array{value: string, label: string, depth: int}>
+   */
+  public static function treeOptions(?iterable $only = null): array
+  {
+    $allowed = $only === null ? null : collect($only)->mapWithKeys(fn ($id) => [(int) $id => true]);
+    $byParent = static::query()->treeOrder()->get(['id', 'parent_id', 'name'])
+      ->groupBy(fn (Department $d) => (int) $d->parent_id);
+
+    $options = [];
+    $walk = function (int $parentId, int $depth) use (&$walk, &$options, $allowed, $byParent): void {
+      foreach ($byParent->get($parentId, collect()) as $department) {
+        $shown = $allowed === null || $allowed->has($department->id);
+        if ($shown) {
+          $options[] = ['value' => (string) $department->id, 'label' => $department->name, 'depth' => $depth];
+        }
+        $walk($department->id, $shown ? $depth + 1 : $depth);
+      }
+    };
+    $walk(0, 0);
+
+    return $options;
+  }
+
+  /**
    * Urutan tampilan pohon struktur: sort_order (diatur lewat seret-lepas di
    * halaman unit kerja), lalu nama sebagai pemecah seri.
    */

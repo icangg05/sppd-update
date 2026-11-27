@@ -315,44 +315,6 @@ class UsersIndex extends Component
     $this->toastSuccess("Pegawai {$name} berhasil dihapus.");
   }
 
-  private function getHierarchicalDepartments(): array
-  {
-    $user = auth()->user();
-
-    // Batas zona data untuk admin OPD (null = tanpa batas, super admin).
-    $allowedIds = null;
-
-    if ($user->hasRole('super_admin')) {
-      $roots = Department::whereNull('parent_id')->treeOrder()->get();
-    } else {
-      // Admin OPD hanya melihat departemennya + turunan dalam zona datanya
-      $dept       = $user->department;
-      $roots      = $dept ? Department::where('id', $dept->id)->get() : collect();
-      $allowedIds = $dept?->getScopedRelatedIds();
-    }
-
-    $list = [];
-    foreach ($roots as $root) {
-      $this->flattenDepartment($root, 0, $list, $allowedIds);
-    }
-
-    return $list;
-  }
-
-  private function flattenDepartment($dept, $level, &$list, $allowedIds = null): void
-  {
-    if ($allowedIds !== null && ! $allowedIds->contains($dept->id)) {
-      return;
-    }
-
-    $dept->display_name = str_repeat('— ', $level) . $dept->name;
-    $list[]             = $dept;
-
-    foreach ($dept->children()->treeOrder()->get() as $child) {
-      $this->flattenDepartment($child, $level + 1, $list, $allowedIds);
-    }
-  }
-
   /**
    * Batasan dasar daftar: kecualikan super_admin, batasi lingkup instansi
    * (non super admin), dan pisahkan konteks halaman DPRD vs pegawai biasa.
@@ -391,10 +353,41 @@ class UsersIndex extends Component
     }
   }
 
+  /**
+   * Filter pilihan pengguna selain pencarian & role: instansi, jabatan, pangkat, partai.
+   * Dipakai juga untuk opsi filter role, agar hanya role yang ada di daftar yang ditawarkan.
+   */
+  private function applyListFilters(Builder $query): void
+  {
+    // Halaman Walikota & Wakil tanpa filter instansi: abaikan nilai lama yang terbawa di URL.
+    if ($this->department_id !== '' && auth()->user()->hasRole('super_admin') && ! $this->isKepalaDaerah()) {
+      $query->where('department_id', $this->department_id);
+    }
+
+    // Filter berdasarkan jabatan (dipakai dari halaman Kelola Data Jabatan).
+    // ID di URL berbentuk hashids, jadi perlu di-decode dulu.
+    $positionId = \App\Models\Position::decodeHashid($this->position_id);
+    if ($positionId !== null) {
+      $query->where('position_id', $positionId);
+    }
+
+    // Filter berdasarkan pangkat (dipakai dari halaman Kelola Data Pangkat).
+    $rankId = \App\Models\Rank::decodeHashid($this->rank_id);
+    if ($rankId !== null) {
+      $query->where('rank_id', $rankId);
+    }
+
+    // Untuk daftar DPRD, filter instansi diganti filter partai/fraksi.
+    if ($this->isDprd() && $this->partai !== '') {
+      $query->where('partai', $this->partai);
+    }
+  }
+
   public function render()
   {
     $query = User::with(['department', 'rank', 'position', 'roles']);
     $this->applyUserScope($query);
+    $this->applyListFilters($query);
 
     // Filter tambahan berdasarkan role yang dipilih (menyaring di dalam konteks halaman).
     if ($this->role !== '') {
@@ -424,28 +417,8 @@ class UsersIndex extends Component
       });
     }
 
-    // Halaman Walikota & Wakil tanpa filter instansi: abaikan nilai lama yang terbawa di URL.
-    if ($this->department_id !== '' && auth()->user()->hasRole('super_admin') && ! $this->isKepalaDaerah()) {
-      $query->where('department_id', $this->department_id);
-    }
-
-    // Filter berdasarkan jabatan (dipakai dari halaman Kelola Data Jabatan).
-    // ID di URL berbentuk hashids, jadi perlu di-decode dulu.
     $positionId = \App\Models\Position::decodeHashid($this->position_id);
-    if ($positionId !== null) {
-      $query->where('position_id', $positionId);
-    }
-
-    // Filter berdasarkan pangkat (dipakai dari halaman Kelola Data Pangkat).
     $rankId = \App\Models\Rank::decodeHashid($this->rank_id);
-    if ($rankId !== null) {
-      $query->where('rank_id', $rankId);
-    }
-
-    // Untuk daftar DPRD, filter instansi diganti filter partai/fraksi.
-    if ($this->isDprd() && $this->partai !== '') {
-      $query->where('partai', $this->partai);
-    }
 
     // Order by department from root to descendants, then by name
     $sortedDeptIds = Department::whereNull('parent_id')
@@ -484,7 +457,10 @@ class UsersIndex extends Component
       return [$dept->id => $depth];
     });
 
-    $departments = $this->getHierarchicalDepartments();
+    // Opsi filter instansi berbentuk pohon (hanya Super Admin yang melihat filternya).
+    $departments = auth()->user()->hasRole('super_admin') && ! $this->isKepalaDaerah()
+      ? Department::treeOptions()
+      : [];
 
     // Nama jabatan aktif (untuk indikator filter saat datang dari Data Jabatan).
     $activePosition = $positionId !== null
@@ -506,14 +482,15 @@ class UsersIndex extends Component
       ? User::whereNotNull('partai')->where('partai', '!=', '')->distinct()->orderBy('partai')->pluck('partai')
       : collect();
 
-    // Role yang tersedia (dipakai user) pada konteks halaman ini & lingkup user —
-    // untuk opsi filter searchable select role. Tenaga Mitra selalu ditawarkan di daftar
-    // Pegawai (mode tersendiri di form Pegawai), walau belum ada yang terdaftar.
-    $alwaysListedRoles = ($this->isDprd() || $this->isKepalaDaerah()) ? [] : [User::TENAGA_MITRA_ROLE];
+    // Opsi filter role: hanya role yang dipegang pegawai di daftar ini (konteks halaman,
+    // lingkup admin, dan filter instansi/jabatan/pangkat/partai yang aktif). Role yang
+    // sedang difilter tetap ditawarkan agar pilihannya tidak hilang dari kotak filter.
     $availableRoles = \Spatie\Permission\Models\Role::query()
       ->where('name', '!=', 'super_admin')
-      ->where(fn($q) => $q->whereHas('users', fn($u) => $this->applyUserScope($u))
-        ->orWhereIn('name', $alwaysListedRoles))
+      ->where(fn($q) => $q->whereHas('users', function ($u) {
+        $this->applyUserScope($u);
+        $this->applyListFilters($u);
+      })->when($this->role !== '', fn($q) => $q->orWhere('name', $this->role)))
       ->orderBy('label')
       ->get(['id', 'name', 'label']);
 

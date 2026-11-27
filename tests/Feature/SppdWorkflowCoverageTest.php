@@ -20,7 +20,8 @@ class SppdWorkflowCoverageTest extends TestCase
     use RefreshDatabase;
 
     private const PERANGKAT_DAERAH = ['staf', 'kasubid_kasubag', 'kabid_irban_kabag', 'sekretaris_opd', 'kepala_opd'];
-    private const SETDA = ['staf', 'kasubid_kasubag', 'kabid_irban_kabag', 'asisten', 'sekda', 'wakil_walikota', 'walikota'];
+    // Kepala OPD & Sekretaris OPD di unit Setda = pejabat OPD beranggaran Setda (config role_uniqueness.shared_in_unit_types).
+    private const SETDA = ['staf', 'kasubid_kasubag', 'kabid_irban_kabag', 'sekretaris_opd', 'kepala_opd', 'asisten', 'sekda', 'wakil_walikota', 'walikota'];
 
     /** Peran pemohon yang sah per tipe instansi. */
     private const MATRIX = [

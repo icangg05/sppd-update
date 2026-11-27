@@ -60,8 +60,8 @@
 			{{-- Department Dropdown (Super Admin) --}}
 			@elseif (auth()->user()->hasRole('super_admin') && ! $isKepalaDaerah)
 				@php
+					// Opsi ber-depth: daftar digambar bercabang sesuai struktur unit kerja.
 					$departmentFilterOptions = collect($departments)
-						->map(fn($d) => ['value' => $d->id, 'label' => $d->display_name])
 						->prepend(['value' => '', 'label' => 'Semua Instansi'])
 						->all();
 				@endphp

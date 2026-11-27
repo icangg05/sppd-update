@@ -283,4 +283,26 @@ class DepartmentStructureTest extends TestCase
         $this->assertNotNull(User::find($admin->id));
         $this->assertSame(1, SppdRequest::count());
     }
+
+    public function test_pilihan_induk_berbentuk_pohon_tanpa_unit_itu_sendiri_dan_turunannya(): void
+    {
+        $dinkes = $this->dept('Dinas Kesehatan');
+        $bidang = $this->dept('Bidang P2P', $dinkes);
+        $this->dept('Seksi Surveilans', $bidang);
+        $yankes = $this->dept('Bidang Yankes', $dinkes);
+        $this->dept('Dinas Sosial');
+        $tree = fn ($parents) => collect($parents)->map(fn ($o) => [$o['label'], $o['depth']])->all();
+
+        // Edit Bidang P2P: dirinya & Seksi di bawahnya tidak bisa dipilih sebagai induk (cegah siklus).
+        Livewire::actingAs($this->user('super_admin'))->test(DepartmentForm::class, ['department' => $bidang])
+            ->assertViewHas('parents', fn ($parents) => $tree($parents) === [
+                ['Dinas Kesehatan', 0], ['Bidang Yankes', 1], ['Dinas Sosial', 0],
+            ]);
+
+        // Admin OPD hanya melihat unit dalam zonanya (Dinas Sosial tidak), unitnya sendiri menjadi akar.
+        Livewire::actingAs($this->user('admin_opd', $dinkes))->test(DepartmentForm::class, ['department' => $yankes])
+            ->assertViewHas('parents', fn ($parents) => $tree($parents) === [
+                ['Dinas Kesehatan', 0], ['Bidang P2P', 1], ['Seksi Surveilans', 2],
+            ]);
+    }
 }

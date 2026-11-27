@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Enums\DepartmentType;
+use App\Livewire\Budgets\BudgetForm;
 use App\Livewire\Budgets\BudgetIndex;
 use App\Models\Budget;
 use App\Models\Department;
@@ -75,12 +76,13 @@ class BudgetZoneVisibilityTest extends TestCase
         );
     }
 
-    public function test_filter_unit_kerja_berisi_unit_sezona_yang_punya_dpa(): void
+    public function test_filter_unit_kerja_berisi_unit_sezona_yang_punya_dpa_berbentuk_pohon(): void
     {
+        // Asisten Perekonomian tanpa DPA dilewati; Bagian-nya menjorok satu tingkat di bawah Setda.
         Livewire::actingAs($this->adminPerekonomian)
             ->test(BudgetIndex::class)
-            ->assertViewHas('departments', fn ($departments) => $departments->pluck('name')->all() === [
-                'Bagian Hukum', 'Bagian Perekonomian', 'Sekretariat Daerah',
+            ->assertViewHas('departments', fn ($departments) => collect($departments)->map(fn ($d) => [$d['label'], $d['depth']])->all() === [
+                ['Sekretariat Daerah', 0], ['Bagian Hukum', 1], ['Bagian Perekonomian', 1],
             ])
             ->set('department_id', (string) $this->hukum->id)
             ->assertViewHas('budgets', fn ($budgets) => $budgets->pluck('id')->all() === [$this->dpaHukum->id]);
@@ -103,5 +105,26 @@ class BudgetZoneVisibilityTest extends TestCase
 
         // DPA unitnya sendiri tetap bisa diubah.
         $this->actingAs($this->adminPerekonomian)->get(route('master.budgets.edit', $this->dpaPerekonomian->id))->assertOk();
+    }
+
+    public function test_form_dpa_unit_kerja_berbentuk_pohon(): void
+    {
+        $superAdmin = User::factory()->create();
+        $superAdmin->assignRole('super_admin');
+
+        // Super Admin memilih dari pohon struktur unit kerja.
+        Livewire::actingAs($superAdmin)->test(BudgetForm::class)
+            ->assertViewHas('departments', fn ($departments) => collect($departments)->map(fn ($d) => [$d['label'], $d['depth']])->all() === [
+                ['Dinas Perhubungan', 0], ['Sekretariat Daerah', 0], ['Asisten Perekonomian', 1], ['Bagian Hukum', 2], ['Bagian Perekonomian', 2],
+            ]);
+
+        // Unit kerja admin OPD terkunci ke unitnya sendiri dan ditampilkan namanya.
+        Livewire::actingAs($this->adminPerekonomian)->test(BudgetForm::class)
+            ->assertViewHas('departments', [])
+            ->assertViewHas('departmentName', 'Bagian Perekonomian');
+
+        $this->adminPerekonomian->givePermissionTo('budget.edit');
+        Livewire::actingAs($this->adminPerekonomian)->test(BudgetForm::class, ['budget' => $this->dpaPerekonomian])
+            ->assertViewHas('departmentName', 'Bagian Perekonomian');
     }
 }

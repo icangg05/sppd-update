@@ -101,8 +101,8 @@
             </p>
           @else
             @php
+              // Opsi ber-depth: daftar digambar bercabang sesuai struktur unit kerja.
               $parentOptions = collect($parents)
-                ->map(fn($p) => ['value' => (string) $p->id, 'label' => $p->display_name])
                 ->when($isSuperAdmin, fn($c) => $c->prepend(['value' => '', 'label' => '— Tidak ada (OPD induk baru) —']))
                 ->values()
                 ->all();

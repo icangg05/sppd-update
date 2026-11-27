@@ -89,9 +89,10 @@ class SppdInstansiFilterTest extends TestCase
         $this->assertCount(4, $this->purposes($component));
 
         $labels = collect($component->viewData('instansiOptions'))->pluck('label')->all();
+        $depths = collect($component->viewData('instansiOptions'))->pluck('depth', 'label');
         $this->assertSame('Semua Instansi', $labels[0]);
-        $this->assertContains('— Bidang P2P', $labels);
-        $this->assertContains('Dinas Sosial', $labels);
+        $this->assertSame(1, $depths['Bidang P2P']);
+        $this->assertSame(0, $depths['Dinas Sosial']);
 
         $component->set('instansi', (string) $this->dinkes->id);
         $this->assertSame(['Perjalanan Bidang P2P', 'Perjalanan Dinas Kesehatan'], $this->purposes($component));
@@ -117,13 +118,15 @@ class SppdInstansiFilterTest extends TestCase
         $kecamatan = Department::create(['name' => 'Kecamatan Puuwatu', 'type' => DepartmentType::KECAMATAN, 'level' => 1]);
         $this->sppd(Department::create(['name' => 'Kelurahan Watulondo', 'type' => DepartmentType::KELURAHAN, 'level' => 2, 'parent_id' => $kecamatan->id]));
 
-        $labels = collect(Livewire::actingAs($superAdmin)->test(SppdIndex::class)->viewData('instansiOptions'))->pluck('label')->all();
+        $options = collect(Livewire::actingAs($superAdmin)->test(SppdIndex::class)->viewData('instansiOptions'));
+        $labels = $options->pluck('label')->all();
+        $depths = $options->pluck('depth', 'label');
 
         $this->assertNotContains('Dinas Pariwisata', $labels);
         $this->assertContains('Dinas PU', $labels);
-        $this->assertContains('— Bidang Jalan', $labels);
+        $this->assertSame(1, $depths['Bidang Jalan']);
         $this->assertNotContains('Kecamatan Puuwatu', $labels);
-        $this->assertContains('Kelurahan Watulondo', $labels);
+        $this->assertSame(0, $depths['Kelurahan Watulondo']);
 
         // Unit terpilih (mis. dari URL) tetap tampil walau tanpa data, agar pilihannya terlihat.
         $pariwisata = Department::where('name', 'Dinas Pariwisata')->first();
@@ -139,8 +142,8 @@ class SppdInstansiFilterTest extends TestCase
 
         $component = Livewire::actingAs($admin)->test(SppdIndex::class);
         $this->assertSame(
-            ['Semua Instansi', 'Dinas Kesehatan', '— Bidang P2P'],
-            collect($component->viewData('instansiOptions'))->pluck('label')->all(),
+            [['Semua Instansi', null], ['Dinas Kesehatan', 0], ['Bidang P2P', 1]],
+            collect($component->viewData('instansiOptions'))->map(fn ($o) => [$o['label'], $o['depth'] ?? null])->all(),
         );
 
         $component->set('instansi', (string) $this->bidang->id);

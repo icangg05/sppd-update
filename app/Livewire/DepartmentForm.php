@@ -371,62 +371,31 @@ class DepartmentForm extends Component
   }
 
   /**
-   * Daftar instansi (hierarkis) yang boleh dipilih sebagai induk.
-   * Saat edit, instansi ini sendiri & seluruh keturunannya dikecualikan
-   * agar tidak terjadi siklus.
+   * Pilihan induk berbentuk pohon (Department::treeOptions). Saat edit, instansi ini sendiri
+   * & seluruh keturunannya dikecualikan agar tidak terjadi siklus.
+   *
+   * @return list<array{value: string, label: string, depth: int}>
    */
-  private function getHierarchicalDepartments(): array
+  private function parentOptions(): array
   {
     $user = $this->currentUser();
 
-    $excludeIds = collect();
-    if ($this->isEdit) {
-      $excludeIds = $this->department->getAllRelatedIds();
-    }
+    $excludeIds = $this->isEdit ? $this->department->getAllRelatedIds() : collect();
 
     // Admin OPD: opsi induk hanya dalam zona datanya (unit di luar zona disembunyikan).
-    $allowedIds = null;
-
     if ($user->hasRole('super_admin')) {
-      $roots = Department::whereNull('parent_id')->treeOrder()->get();
+      $allowedIds = $excludeIds->isEmpty() ? null : Department::pluck('id');
     } else {
-      $roots = $user->department_id
-        ? Department::where('id', $user->department_id)->get()
-        : collect();
-
-      $allowedIds = $user->department?->getScopedRelatedIds();
+      $allowedIds = $user->department?->getScopedRelatedIds() ?? collect();
     }
 
-    $list = [];
-    foreach ($roots as $root) {
-      $this->flattenDepartment($root, 0, $list, $excludeIds, $allowedIds);
-    }
-
-    return $list;
-  }
-
-  private function flattenDepartment($dept, int $level, array &$list, $excludeIds, $allowedIds = null): void
-  {
-    if ($excludeIds->contains($dept->id)) {
-      return;
-    }
-
-    if ($allowedIds !== null && ! $allowedIds->contains($dept->id)) {
-      return;
-    }
-
-    $dept->display_name = str_repeat('— ', $level) . $dept->name;
-    $list[] = $dept;
-
-    foreach ($dept->children()->treeOrder()->get() as $child) {
-      $this->flattenDepartment($child, $level + 1, $list, $excludeIds, $allowedIds);
-    }
+    return Department::treeOptions($allowedIds?->diff($excludeIds));
   }
 
   public function render()
   {
-    // Pilihan induk (hierarkis) — jumlah departemen terbatas, aman dimuat penuh.
-    $parents = $this->getHierarchicalDepartments();
+    // Pilihan induk (pohon) — jumlah departemen terbatas, aman dimuat penuh.
+    $parents = $this->parentOptions();
 
     // Kop yang sedang diwarisi dari induk (untuk preview di unit yang belum
     // punya kop sendiri). Hanya relevan saat edit.

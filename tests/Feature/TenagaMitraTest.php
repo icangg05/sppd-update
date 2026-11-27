@@ -613,24 +613,45 @@ class TenagaMitraTest extends TestCase
             ->assertViewHas('positions', fn ($p) => $names($p) === ['Wali Kota']);
     }
 
-    public function test_filter_role_daftar_pegawai_selalu_menawarkan_tenaga_mitra(): void
+    public function test_filter_role_daftar_pegawai_hanya_menawarkan_role_yang_ada(): void
     {
-        $roles = fn ($page) => $page->viewData('availableRoles')->pluck('name');
+        $roles = fn ($page) => $page->viewData('availableRoles')->pluck('name')->sort()->values()->all();
 
-        // Belum ada Tenaga Mitra pun, opsinya sudah ada di filter role daftar Pegawai.
-        $page = Livewire::actingAs($this->admin)->withQueryParams([])->test(UsersIndex::class)
-            ->assertSee('Tenaga Mitra');
-        $this->assertContains(User::TENAGA_MITRA_ROLE, $roles($page));
+        // Belum ada Tenaga Mitra: opsinya tidak ditawarkan, hanya role pegawai yang ada.
+        $page = Livewire::actingAs($this->admin)->withQueryParams([])->test(UsersIndex::class);
+        $this->assertSame(['admin_opd', 'staf'], $roles($page));
 
-        // Memilihnya menyaring daftar ke Tenaga Mitra saja.
+        // Setelah ada, opsinya muncul dan memilihnya menyaring daftar ke Tenaga Mitra saja.
         $this->tenagaMitra('Kader Luar');
-        Livewire::actingAs($this->admin)->withQueryParams([])->test(UsersIndex::class)
-            ->set('role', User::TENAGA_MITRA_ROLE)
+        $page = Livewire::actingAs($this->admin)->withQueryParams([])->test(UsersIndex::class);
+        $this->assertContains(User::TENAGA_MITRA_ROLE, $roles($page));
+        $page->set('role', User::TENAGA_MITRA_ROLE)
             ->assertSee('Kader Luar')
             ->assertDontSee('Staf Puskesmas');
+
+        // Super Admin memfilter instansi: hanya role pegawai di instansi itu.
+        User::factory()->create(['department_id' => $this->dinas->id])->assignRole('kepala_opd');
+        $page = Livewire::actingAs($this->superAdmin)->withQueryParams([])->test(UsersIndex::class);
+        $this->assertSame(['admin_opd', 'kepala_opd', 'staf', User::TENAGA_MITRA_ROLE], $roles($page));
+        $page->set('department_id', (string) $this->dinas->id);
+        $this->assertSame(['kepala_opd'], $roles($page));
+
+        // Role yang sedang difilter tetap ada di pilihan walau tidak ada di instansi terpilih.
+        $page->set('role', 'staf');
+        $this->assertSame(['kepala_opd', 'staf'], $roles($page));
 
         // Menu Anggota DPRD tidak menawarkannya (Tenaga Mitra hanya ada di form Pegawai biasa).
         $dprd = Livewire::actingAs($this->superAdmin)->withQueryParams(['type' => 'dprd'])->test(UsersIndex::class);
         $this->assertNotContains(User::TENAGA_MITRA_ROLE, $roles($dprd));
+    }
+
+    public function test_filter_instansi_daftar_pegawai_berbentuk_pohon(): void
+    {
+        // Urut struktur (induk lalu sub-unitnya) dengan kedalaman, tanpa awalan garis "—".
+        Livewire::actingAs($this->superAdmin)->withQueryParams([])->test(UsersIndex::class)
+            ->assertViewHas('departments', fn ($departments) => collect($departments)->map(fn ($d) => [$d['label'], $d['depth']])->all() === [
+                ['Dinas Kesehatan', 0], ['Puskesmas Poasia', 1], ['Dinas Sosial', 0],
+            ])
+            ->assertDontSee('— Puskesmas Poasia');
     }
 }

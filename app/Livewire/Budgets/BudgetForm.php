@@ -145,44 +145,18 @@ class BudgetForm extends Component
       ->with('success', 'Data anggaran berhasil ditambahkan.');
   }
 
-  /**
-   * Daftar unit kerja hierarkis dengan indentasi (display_name),
-   * mengikuti pola pada form Pegawai.
-   */
-  private function getHierarchicalDepartments(): array
-  {
-    if ($this->isSuperAdmin) {
-      $roots = Department::whereNull('parent_id')->treeOrder()->get();
-    } else {
-      $dept  = $this->currentUser()->department;
-      $roots = $dept ? Department::where('id', $dept->id)->get() : collect();
-    }
-
-    $list = [];
-    foreach ($roots as $root) {
-      $this->flattenDepartment($root, 0, $list);
-    }
-
-    return $list;
-  }
-
-  private function flattenDepartment(Department $dept, int $level, array &$list): void
-  {
-    $dept->display_name = str_repeat('— ', $level) . $dept->name;
-    $list[]             = $dept;
-
-    foreach ($dept->children()->treeOrder()->get() as $child) {
-      $this->flattenDepartment($child, $level + 1, $list);
-    }
-  }
-
   public function render()
   {
-    $departments = $this->getHierarchicalDepartments();
+    // Super Admin memilih unit dari pohon struktur; unit kerja selain itu terkunci ke unitnya.
+    $departments = $this->isSuperAdmin ? Department::treeOptions() : [];
+    $departmentName = $this->isSuperAdmin
+      ? null
+      : (Department::find($this->department_id)?->name ?? $this->currentUser()->department?->name);
 
     /** @var \Illuminate\View\View $view */
     $view = view('livewire.budgets.form', [
       'departments' => $departments,
+      'departmentName' => $departmentName,
       'years'       => $this->yearOptions(),
     ]);
 

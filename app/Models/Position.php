@@ -312,6 +312,12 @@ class Position extends Model
     $query = $this->users()->where('is_active', true);
 
     if ($this->uniqueness_scope === PositionScope::DEPARTMENT) {
+      // Jabatan ber-role bersama di tipe unit ini (mis. "Kepala Dinas" di unit Setda, dipakai
+      // beberapa Kadis beranggaran Setda) tidak dibatasi satu pemangku.
+      if ($departmentId && $this->default_role && Department::find($departmentId)?->sharesRole($this->default_role)) {
+        return null;
+      }
+
       $query->where('department_id', $departmentId);
     }
 

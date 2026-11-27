@@ -33,6 +33,9 @@
     // (mis. program induk sebuah kegiatan DPA). Label & keterangan tampil penuh, tidak dipotong.
     // `keywords` (opsional) ikut dicocokkan saat mencari, mis. nama lain negara.
     // `icon` (opsional) kelas ikon beserta warnanya, tampil di kiri label.
+    // `depth` (opsional, 0 = akar) membuat daftar digambar sebagai pohon bergaris cabang,
+    // mis. unit kerja dari Department::treeOptions(). Opsi tanpa depth (mis. "Semua Instansi")
+    // tampil biasa di atas pohon. Urutan opsi wajib pre-order (induk lalu turunannya).
     $normalized = collect($options)->map(function ($opt) {
         if (is_array($opt)) {
             return [
@@ -41,10 +44,31 @@
                 'description' => (string) ($opt['description'] ?? ''),
                 'keywords' => (string) ($opt['keywords'] ?? ''),
                 'icon' => (string) ($opt['icon'] ?? ''),
+                'depth' => isset($opt['depth']) ? max(0, (int) $opt['depth']) : null,
             ];
         }
-        return ['value' => (string) $opt, 'label' => (string) $opt, 'description' => '', 'keywords' => '', 'icon' => ''];
+        return ['value' => (string) $opt, 'label' => (string) $opt, 'description' => '', 'keywords' => '', 'icon' => '', 'depth' => null];
     })->values()->all();
+
+    // Mode pohon: indeks induk (agar hasil cari tetap tampil bersama leluhurnya) dan jalur
+    // induk (tooltip nilai terpilih, mis. "Dinas Kesehatan › Puskesmas Mata").
+    $isTree = collect($normalized)->contains(fn ($o) => $o['depth'] !== null);
+    if ($isTree) {
+        $stack = [];
+        foreach ($normalized as $i => $opt) {
+            if ($opt['depth'] === null) {
+                $stack = [];
+                $normalized[$i] += ['parent' => null, 'path' => ''];
+                continue;
+            }
+            $stack = array_slice($stack, 0, $opt['depth']);
+            $normalized[$i] += [
+                'parent' => $stack ? end($stack) : null,
+                'path' => implode(' › ', array_map(fn ($j) => $normalized[$j]['label'], $stack)),
+            ];
+            $stack[] = $i;
+        }
+    }
 @endphp
 
 <div class="{{ $wrapperClass }}">
@@ -64,6 +88,7 @@
             coords: { top: 0, left: 0, width: 0 },
             value: @if ($hasWire) @entangle($model) @else @js((string) $initialValue) @endif,
             options: @js($normalized),
+            tree: @js($isTree),
             remote: @js($searchMethod),
             selectedText: @js((string) $selectedLabel),
             loading: false,
@@ -86,12 +111,61 @@
                 // Mode backend: nilai terpilih bisa di luar hasil pencarian terakhir.
                 return this.remote && String(this.value ?? '') !== '' ? this.selectedText : '';
             },
+            hit(o, s) {
+                return o.label.toLowerCase().includes(s)
+                    || (o.description || '').toLowerCase().includes(s)
+                    || (o.keywords || '').toLowerCase().includes(s);
+            },
             get filtered() {
                 if (this.remote || !this.search.trim()) return this.options;
                 const s = this.search.trim().toLowerCase();
-                return this.options.filter(o => o.label.toLowerCase().includes(s)
-                    || (o.description || '').toLowerCase().includes(s)
-                    || (o.keywords || '').toLowerCase().includes(s));
+                if (!this.tree) return this.options.filter(o => this.hit(o, s));
+                // Pohon: hasil cari tampil bersama leluhurnya agar letaknya di struktur tetap jelas.
+                const keep = new Set();
+                this.options.forEach((o, i) => {
+                    if (!this.hit(o, s)) return;
+                    for (let j = i; j !== null && j !== undefined && !keep.has(j); j = this.options[j].parent) keep.add(j);
+                });
+                return this.options.filter((o, i) => keep.has(i));
+            },
+            // Baris leluhur yang tampil hanya sebagai konteks hasil cari (tidak cocok sendiri).
+            isContext(o) {
+                const s = this.search.trim().toLowerCase();
+                return this.tree && !this.remote && !!s && !this.hit(o, s);
+            },
+            // Opsi + garis cabang per baris (pohon). rails = kolom leluhur yang garisnya
+            // menyambung ke saudara di bawah; last = anak terakhir (siku └, bukan ├).
+            get rows() {
+                const list = this.filtered;
+                if (!this.tree) return list;
+                const seen = [];
+                const out = new Array(list.length);
+                for (let i = list.length - 1; i >= 0; i--) {
+                    const o = list[i];
+                    const d = o.depth ?? -1;
+                    if (d < 0) {
+                        seen.length = 0;
+                        out[i] = { ...o, rails: [], last: true };
+                        continue;
+                    }
+                    const rails = [];
+                    for (let c = 1; c < d; c++) if (seen[c]) rails.push(c);
+                    out[i] = { ...o, rails, last: !seen[d] };
+                    seen.length = d;
+                    seen[d] = true;
+                }
+                return out;
+            },
+            // Posisi garis kolom ke-c (di bawah awal label tingkat c-1); selaras dengan indent().
+            lineX(c) { return 18 + (c - 1) * 18; },
+            indent(o) { return this.tree && o.depth !== null && o.depth !== undefined ? { paddingLeft: (12 + o.depth * 18) + 'px' } : {}; },
+            treeText(o, index) {
+                if (!this.tree || o.depth === null || o.depth === undefined) return '';
+                // Akar sedikit lebih tebal (medium, tidak bold), tingkat 1 biasa, tingkat 2+ sedikit lebih kecil & lembut.
+                const weight = o.depth === 0 ? 'font-medium' : (o.depth >= 2 ? 'text-[13px]' : '');
+                if (index === this.highlighted || String(o.value) === String(this.value ?? '')) return weight;
+                if (this.isContext(o)) return weight + ' text-slate-400';
+                return weight + (o.depth === 0 ? ' text-slate-800' : (o.depth === 1 ? ' text-slate-700' : ' text-slate-600'));
             },
             // Tampilkan kata kunci bila item cocok lewat kata kunci saja (bukan label),
             // agar jelas mengapa muncul, mis. cari Cina → Tiongkok · China, Cina, ...
@@ -110,7 +184,11 @@
                 const top = this.dropUp
                     ? Math.max(margin, r.top - panelH - margin)
                     : r.bottom + margin;
-                this.coords = { top, left: r.left, width: r.width };
+                // Pohon butuh ruang untuk indentasi: panel minimal 352px, tetap di dalam layar.
+                const vw = window.innerWidth;
+                const width = this.tree ? Math.min(Math.max(r.width, 352), vw - margin * 2) : r.width;
+                const left = this.tree ? Math.max(margin, Math.min(r.left, vw - width - margin)) : r.left;
+                this.coords = { top, left, width };
             },
             // Mode backend: ambil opsi dari server; respons yang sudah usang diabaikan.
             async fetchOptions() {
@@ -150,8 +228,15 @@
             },
             resetHighlight() {
                 // Default sorot ke item pertama (atau item yang sedang terpilih bila ada).
-                const i = this.filtered.findIndex(o => String(o.value) === String(this.value ?? ''));
-                this.highlighted = i >= 0 ? i : 0;
+                // Pohon saat mencari: lewati baris leluhur (konteks), sorot hasil yang cocok.
+                const list = this.filtered;
+                const i = list.findIndex(o => String(o.value) === String(this.value ?? ''));
+                if (i >= 0 && !this.isContext(list[i])) {
+                    this.highlighted = i;
+                    return;
+                }
+                const m = list.findIndex(o => !this.isContext(o));
+                this.highlighted = m >= 0 ? m : 0;
             },
             move(dir) {
                 const len = this.filtered.length;
@@ -214,6 +299,7 @@
         @endif
 
         <button type="button" x-ref="trigger" @click="toggle()" :aria-expanded="open"
+            :title="selected?.path ? selected.path + ' › ' + selected.label : null"
             @class([
                 'flex w-full items-center justify-between gap-2 rounded border border-slate-300 bg-white px-3 py-2 text-sm shadow-2xs transition focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-500/30',
                 'cursor-not-allowed bg-slate-50' => $disabled,
@@ -260,16 +346,32 @@
                     </div>
                 </div>
                 {{-- Opsi berketerangan (dua baris) diberi ruang daftar lebih tinggi. --}}
-                <ul x-ref="list" class="overflow-auto py-1" :class="hasDescriptions ? 'max-h-80' : 'max-h-56'">
-                    <template x-for="(opt, index) in filtered" :key="opt.value">
+                <ul x-ref="list" class="overflow-auto py-1" :class="hasDescriptions || tree ? 'max-h-80' : 'max-h-56'">
+                    <template x-for="(opt, index) in rows" :key="opt.value">
                         <li @click="choose(opt.value)" @mouseenter="highlighted = index" :data-index="index"
-                            class="cursor-pointer px-3 py-2 text-sm transition-colors"
-                            :class="(opt.description ? 'border-b border-slate-100 last:border-b-0 ' : '') + (index === highlighted
+                            class="relative cursor-pointer px-3 py-2 text-sm transition-colors"
+                            :style="indent(opt)"
+                            :class="(opt.description ? 'border-b border-slate-100 last:border-b-0 ' : '')
+                                + (tree && opt.depth === null ? 'mb-1 border-b border-slate-100 ' : '')
+                                + (index === highlighted
                                 ? 'bg-primary-100 text-primary-800'
-                                : (String(opt.value) === String(value ?? '') ? 'bg-primary-50 font-semibold text-primary-700' : 'text-slate-700 hover:bg-primary-50'))">
+                                : (String(opt.value) === String(value ?? '') ? 'bg-primary-50 text-primary-700 ' + (tree ? 'font-medium' : 'font-semibold') : 'text-slate-700 hover:bg-primary-50'))">
+                            {{-- Garis cabang pohon: rel leluhur yang masih bersambung, rel tingkat
+                                 sendiri (├ bila masih ada saudara di bawah), dan siku ke label.
+                                 Tinggi siku 18px = tengah baris pertama, jadi tetap pas saat label terbungkus. --}}
+                            <template x-if="tree && opt.depth > 0">
+                                <span aria-hidden="true">
+                                    <template x-for="c in opt.rails" :key="c">
+                                        <span class="pointer-events-none absolute inset-y-0 w-px bg-slate-300" :style="{ left: lineX(c) + 'px' }"></span>
+                                    </template>
+                                    <span x-show="!opt.last" class="pointer-events-none absolute inset-y-0 w-px bg-slate-300" :style="{ left: lineX(opt.depth) + 'px' }"></span>
+                                    <span class="pointer-events-none absolute top-0 h-[18px] w-2 border-b border-l border-slate-300"
+                                        :class="opt.last && 'rounded-bl'" :style="{ left: lineX(opt.depth) + 'px' }"></span>
+                                </span>
+                            </template>
                             {{-- Selebar ikon juga untuk opsi tanpa ikon, agar labelnya tetap sejajar. --}}
                             <span x-show="hasIcons" class="mr-2 inline-block w-3.5 text-center text-xs" aria-hidden="true"><i :class="opt.icon"></i></span>
-                            <span x-text="opt.label" :class="opt.description && 'font-medium'"></span>
+                            <span x-text="opt.label" :class="(opt.description ? 'font-medium ' : '') + treeText(opt, index)"></span>
                             <span x-show="matchedKeywords(opt)" x-text="'· ' + matchedKeywords(opt)"
                                 class="ml-1 text-xs font-normal text-slate-400"></span>
                             <span x-show="opt.description" x-text="opt.description"

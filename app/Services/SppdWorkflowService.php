@@ -410,7 +410,7 @@ class SppdWorkflowService
 
     $term = trim($search);
 
-    return User::with(['roles', 'department', 'position'])
+    return $this->withoutSharedHolders(User::with(['roles', 'department', 'position']))
       ->where('is_active', true)
       ->when($user->exists, fn ($q) => $q->whereKeyNot($user->id))
       ->where(fn ($q) => $q
@@ -1163,12 +1163,29 @@ class SppdWorkflowService
   /** Pemegang aktif salah satu role di unit kerja tertentu. */
   private function holders(array $roles, array $departmentIds): Collection
   {
-    return User::whereHas('roles', fn ($q) => $q->whereIn('name', $roles))
+    return $this->withoutSharedHolders(User::whereHas('roles', fn ($q) => $q->whereIn('name', $roles)))
       ->whereIn('department_id', $departmentIds)
       ->where('is_active', true)
       ->with(['department:id,name', 'roles', 'position:id,name'])
       ->orderBy('name')
       ->get();
+  }
+
+  /**
+   * Kecualikan pemegang role bersama di tipe unit pengecualiannya (config
+   * role_uniqueness.shared_in_unit_types): Kepala OPD yang tercatat di unit Setda adalah
+   * Kadis beranggaran Setda, bukan pejabat unit itu, jadi tidak pernah menjadi penyetuju
+   * maupun atasan (langsung atau turunan struktur) pegawai Setda.
+   */
+  private function withoutSharedHolders(\Illuminate\Database\Eloquent\Builder $query): \Illuminate\Database\Eloquent\Builder
+  {
+    foreach (config('role_uniqueness.shared_in_unit_types', []) as $role => $types) {
+      $query->whereNot(fn ($q) => $q
+        ->whereHas('roles', fn ($r) => $r->where('name', $role))
+        ->whereHas('department', fn ($d) => $d->whereIn('type', $types)));
+    }
+
+    return $query;
   }
 
   private function failMissingApprover(string $stepRole, string $status, SppdRequest $sppd): never

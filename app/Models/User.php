@@ -330,6 +330,11 @@ class User extends Authenticatable
       return null;
     }
 
+    // Role bersama di tipe unit ini (mis. Kepala OPD di unit Setda = Kadis beranggaran Setda).
+    if ($perOpd && $departmentId && Department::find($departmentId)?->sharesRole($role)) {
+      return null;
+    }
+
     return static::role($role)
       ->where('is_active', true)
       ->when($perOpd, fn ($q) => $q->where('department_id', $departmentId))

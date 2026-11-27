@@ -45,8 +45,8 @@
 			@if (count($departments) > 1)
 				@php
 					$allDepartmentsLabel = auth()->user()->hasRole('super_admin') ? 'Semua Instansi' : 'Semua Unit Kerja';
+					// Opsi ber-depth: daftar digambar bercabang sesuai struktur unit kerja.
 					$departmentFilterOptions = collect($departments)
-						->map(fn($d) => ['value' => $d->id, 'label' => $d->name])
 						->prepend(['value' => '', 'label' => $allDepartmentsLabel])
 						->all();
 				@endphp

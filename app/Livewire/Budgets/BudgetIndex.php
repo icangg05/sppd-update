@@ -227,9 +227,10 @@ class BudgetIndex extends Component
     $budgets = $query->latest()->paginate(25);
 
     // Super Admin memilih dari semua instansi; selain itu dari unit sezona yang punya DPA.
+    // Keduanya berbentuk pohon (urut struktur unit kerja), bukan urut abjad.
     $departments = $user->hasRole('super_admin')
-      ? Department::orderBy('name')->get()
-      : Department::whereIn('id', $this->scopedBudgets()->select('department_id'))->orderBy('name')->get();
+      ? Department::treeOptions()
+      : Department::treeOptions($this->scopedBudgets()->distinct()->pluck('department_id'));
 
     // Pilihan filter tahun hanya tahun yang punya DPA.
     $years = $this->availableYears();
