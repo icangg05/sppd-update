@@ -89,7 +89,8 @@ class PdfGeneratorService
             // Jabatan perjalanan (Inspektorat dalam daerah): milik pelaksana di SPPD-nya, atau milik
             // pengikut. Luar daerah memakai jabatan struktural.
             'travel_position' => $sppd->usesTravelPositions() ? ($isMain ? $sppd->travel_position : $followerRecord?->travel_position) : null,
-            'letterhead_url' => $targetUser->department?->getInheritedLetterhead(),
+            // Pegawai dari luar instansi pemilik memakai kop unit pemilik (SppdRequest::documentDepartmentFor).
+            'letterhead_url' => $sppd->documentDepartmentFor($targetUser)?->getInheritedLetterhead(),
             // Footer berlabel "TTE TESTING" bila ditandatangani simulasi, bukan BSrE.
             'tte_testing' => SimulatedSignService::enabled(),
         ];
@@ -121,9 +122,10 @@ class PdfGeneratorService
             'is_approved' => true, // Force true during TTE draft generation
             'qr_image' => null,
             'duration' => $duration,
+            // Kop unit pemilik SPPD (unit pembuat bila pelaksana dari luar unit kerja/OPD).
             'letterhead_url' => $isDprd
-                ? $sppd->user->department?->getInheritedLetterheadSecond()
-                : $sppd->user->department?->getInheritedLetterhead(),
+                ? $sppd->ownerDepartment()?->getInheritedLetterheadSecond()
+                : $sppd->ownerDepartment()?->getInheritedLetterhead(),
             // Footer berlabel "TTE TESTING" bila ditandatangani simulasi, bukan BSrE.
             'tte_testing' => SimulatedSignService::enabled(),
         ];

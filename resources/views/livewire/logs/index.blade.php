@@ -258,9 +258,9 @@
                     @endif
 
                     @if ($signedUrl)
-                      <a href="{{ $signedUrl }}" target="_blank" rel="noopener noreferrer"
+                      <a href="{{ $signedUrl }}" target="_blank" rel="noopener noreferrer" data-pdf data-caption="Dokumen bertanda tangan elektronik"
                         class="inline-flex items-center gap-1.5 rounded bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-700 transition hover:bg-emerald-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40"
-                        title="Buka dokumen yang ditandatangani di tab baru">
+                        title="Lihat dokumen yang ditandatangani">
                         <i class="fa-solid fa-file-signature text-[10px]"></i> Lihat dokumen
                         <i class="fa-solid fa-up-right-from-square text-[8px]"></i>
                       </a>

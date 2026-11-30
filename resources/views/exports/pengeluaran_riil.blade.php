@@ -128,7 +128,7 @@
 	{{-- Selalu kop instansi (siapa pun penyetujunya); kop Garuda tidak dipakai di dokumen ini. --}}
 	@php
 		$hasLetterhead = !empty($pdfData['letterhead_url']) && \Illuminate\Support\Str::contains($pdfData['letterhead_url'], '/');
-		$rootDepartment = $sppd->user->department?->getRootDepartment();
+		$rootDepartment = $sppd->ownerDepartment()?->getRootDepartment();
 	@endphp
 	<div class="header" style="{{ $hasLetterhead ? 'border-bottom: none; padding-bottom: 0;' : '' }}">
 		@if ($hasLetterhead)

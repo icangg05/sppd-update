@@ -33,6 +33,7 @@ class SppdRequest extends Model
         'user_id',
         'pelaksana_snapshot',
         'creator_id',
+        'department_id',
         'pptk_id',
         'budget_id',
         'category_id',
@@ -106,6 +107,7 @@ class SppdRequest extends Model
                 'bendahara_id',
                 'bendahara_label',
                 'user_id',
+                'department_id',
                 'category_id',
                 'sppd_date',
                 'spt_date',
@@ -136,6 +138,14 @@ class SppdRequest extends Model
 
     protected static function booted(): void
     {
+        // Unit pemilik bawaan = unit kerja pelaksana (perilaku sebelum kolom ini ada). SPPD pelaksana
+        // luar OPD mengisinya sendiri dengan unit kerja pembuat (SppdCreateDetails).
+        static::creating(function (SppdRequest $sppd) {
+            if ($sppd->department_id === null && $sppd->user_id) {
+                $sppd->department_id = User::whereKey($sppd->user_id)->value('department_id');
+            }
+        });
+
         // Disetujui penuh: data pelaksana & pengikut dibekukan (lihat freezePeople). Mencakup semua
         // jalur persetujuan (SppdShow, job TTE) maupun SPPD yang dibuat langsung berstatus disetujui.
         static::saved(function (SppdRequest $sppd) {
@@ -214,13 +224,83 @@ class SppdRequest extends Model
      */
     public function showsDocumentNumber(): bool
     {
-        return filled($this->document_number) || (bool) $this->user?->department?->usesManualNumbering();
+        return filled($this->document_number) || (bool) $this->ownerDepartment()?->usesManualNumbering();
     }
 
     /** Pelaksana perjalanan */
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
+    }
+
+    /**
+     * Unit kerja pemilik SPPD: anggaran, kop surat, alur persetujuan, dan daftar SPPD mengikutinya.
+     * Sama dengan unit pelaksana, kecuali pelaksananya dari luar lingkup pembuat (pelaksana luar OPD).
+     */
+    public function department(): BelongsTo
+    {
+        return $this->belongsTo(Department::class);
+    }
+
+    /** Unit pemilik, atau unit pelaksana bila belum tercatat. */
+    public function ownerDepartment(): ?Department
+    {
+        return $this->department ?? $this->user?->department;
+    }
+
+    /**
+     * Pelaksana tercatat di unit kerja lain daripada unit pemilik SPPD: dibuat oleh OPD lain (pelaksana
+     * luar OPD), atau pegawainya sudah pindah unit setelah SPPD dibuat.
+     */
+    public function pelaksanaFromOtherUnit(): bool
+    {
+        return $this->department_id !== null && $this->user !== null
+            && (int) $this->user->department_id !== (int) $this->department_id;
+    }
+
+    /**
+     * Pegawai ini (pelaksana/pengikut) dari luar unit kerja pemilik SPPD: unit kerjanya di luar zona data
+     * unit pemilik (root zona + sub-unit yang berbagi data), mis. Kadis Dinsos di SPPD Bagian Umum Setda.
+     * Untuk keterangan "Luar unit kerja" di daftar & detail SPPD.
+     */
+    public function isOutsideOwner(?User $person): bool
+    {
+        $owner = $this->ownerDepartment();
+        if (! $person || ! $owner || ! $person->department_id) {
+            return false;
+        }
+
+        return ! $owner->dataZoneIds()->contains((int) $person->department_id);
+    }
+
+    /**
+     * Pelaksana sebagaimana dipakai alur & pejabat keuangan SPPD ini: ditempatkan di unit pemilik bila
+     * dari unit lain (HostedUser), selain itu akun pelaksana.
+     */
+    public function applicant(): ?User
+    {
+        if (! $this->user) {
+            return null;
+        }
+
+        return $this->pelaksanaFromOtherUnit() && $this->department
+            ? HostedUser::place($this->user, $this->department)
+            : $this->user;
+    }
+
+    /**
+     * Unit kerja seseorang di SPPD ini untuk kop surat & "Instansi" pada dokumennya: pegawai dari luar
+     * instansi pemilik memakai unit pemilik (dokumen diterbitkan OPD pembuat); selain itu unit kerjanya.
+     */
+    public function documentDepartmentFor(?User $person): ?Department
+    {
+        $owner = $this->ownerDepartment();
+        $own = $person?->department;
+        if (! $owner || ! $own) {
+            return $own ?? $owner;
+        }
+
+        return $owner->instansiTreeIds()->contains($own->id) ? $own : $owner;
     }
 
     /**
@@ -655,7 +735,7 @@ class SppdRequest extends Model
         }
 
         $trips = $query
-            ->with(['user.department.parent', 'followers:id,sppd_request_id,user_id'])
+            ->with(['user.department.parent', 'department.parent', 'followers:id,sppd_request_id,user_id'])
             ->when($exceptId, fn ($q) => $q->whereKeyNot($exceptId))
             ->where(fn ($q) => $q
                 ->whereIn('user_id', $accountIds)
@@ -676,10 +756,10 @@ class SppdRequest extends Model
         return array_map(fn (array $byId) => collect(array_values($byId)), $result);
     }
 
-    /** Nama instansi pelaksana SPPD ini, mis. "Dinas Kominfo" untuk pelaksana di salah satu Bidang-nya. */
+    /** Nama instansi pemilik SPPD ini, mis. "Dinas Kominfo" untuk SPPD salah satu Bidang-nya. */
     public function instansiName(): string
     {
-        return app(SppdWorkflowService::class)->instansiOf($this->user)?->name ?? 'unit kerja lain';
+        return app(SppdWorkflowService::class)->instansiRoot($this->ownerDepartment())?->name ?? 'unit kerja lain';
     }
 
     /** Periode perjalanan, mis. "12–15 November 2026", "28 November – 02 Desember 2026", atau satu tanggal. */
@@ -873,6 +953,12 @@ class SppdRequest extends Model
         $extension = strtolower(pathinfo((string) $this->attachment, PATHINFO_EXTENSION));
 
         return in_array($extension, ['jpg', 'jpeg', 'png', 'webp', 'gif'], true);
+    }
+
+    /** Lampiran berupa PDF: dibuka di penampil PDF (x-ui.pdf-viewer), bukan langsung tab baru. */
+    public function attachmentIsPdf(): bool
+    {
+        return strtolower(pathinfo((string) $this->attachment, PATHINFO_EXTENSION)) === 'pdf';
     }
 
     /**

@@ -132,6 +132,16 @@
 					@endif
 					{{-- Satu keterangan saja, prioritas: NIP → jabatan ("Anggota DPRD" bagi anggota DPRD) → label role. --}}
 					<dd @class(['text-xs text-slate-500', 'font-mono' => filled($pelaksana->nip)])>{{ $pelaksana->nipOrJabatanLabel() }}</dd>
+					@if ($sppd->isOutsideOwner($sppd->user))
+						{{-- Pelaksana luar unit kerja/OPD: anggaran, kop, dan alur mengikuti unit pemilik SPPD. --}}
+						<dd class="mt-1">
+							<span class="inline-flex items-start gap-1 rounded bg-amber-50 px-1.5 py-0.5 text-[11px] font-semibold text-amber-700 ring-1 ring-inset ring-amber-600/20"
+								title="Pegawai dari luar unit kerja {{ $sppd->department?->name }}">
+								<i class="fa-solid fa-arrow-right-to-bracket mt-0.5 text-[9px]"></i>
+								<span>Luar unit kerja · {{ $sppd->user->originLabel() }}</span>
+							</span>
+						</dd>
+					@endif
 				</div>
 				{{-- "Kepada" pada telaah = pejabat penandatangan SPT. --}}
 				<div class="{{ $fieldCell }}">
@@ -283,6 +293,12 @@
 								<span class="block text-sm font-semibold text-slate-800">{{ $f->person()->name }}</span>
 								@if ($f->travel_position)
 									<span class="block text-xs text-slate-500">{{ $f->travel_position }}</span>
+								@endif
+								@if ($sppd->isOutsideOwner($f->user))
+									<span class="mt-0.5 flex items-start gap-1 text-[11px] font-semibold text-amber-700" title="Pegawai dari luar unit kerja {{ $sppd->department?->name }}">
+										<i class="fa-solid fa-arrow-right-to-bracket mt-0.5 text-[9px]"></i>
+										<span>Luar unit kerja · {{ $f->user->originLabel() }}</span>
+									</span>
 								@endif
 							</span>
 						</li>

@@ -113,7 +113,7 @@ class AdvanceReceipts extends Component
 
   protected function nextReceiptNumber(): string
   {
-    $code = $this->sppd->user->department?->code ?? 'SPPD';
+    $code = $this->sppd->ownerDepartment()?->code ?? 'SPPD';
     $seq = SppdAdvanceReceipt::whereYear('created_at', now()->year)->count() + 1;
 
     return sprintf('KP-%s-%s-%04d', $code, now()->year, $seq);

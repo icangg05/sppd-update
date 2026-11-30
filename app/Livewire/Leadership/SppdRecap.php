@@ -61,10 +61,9 @@ class SppdRecap extends Component
       ['label' => 'Ditolak',      'count' => $stats['rejected'],    'color' => 'bg-rose-500'],
     ];
 
-    // Unit kerja tersibuk (jumlah SPPD terbanyak) dalam lingkup.
+    // Unit kerja tersibuk (jumlah SPPD terbanyak) dalam lingkup, menurut unit pemilik SPPD.
     $topUnits = (clone $base)
-      ->join('users', 'sppd_requests.user_id', '=', 'users.id')
-      ->join('departments', 'users.department_id', '=', 'departments.id')
+      ->join('departments', 'sppd_requests.department_id', '=', 'departments.id')
       ->selectRaw('departments.name as unit, COUNT(*) as jumlah')
       ->groupBy('departments.name')
       ->orderByDesc('jumlah')

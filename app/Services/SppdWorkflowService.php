@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Enums\DepartmentType;
+use App\Models\CrossOpdAssignment;
 use App\Models\Department;
 use App\Models\Position;
 use App\Models\SppdRequest;
@@ -54,7 +55,7 @@ class SppdWorkflowService
   /** Batas panjang rantai atasan yang ditelusuri. */
   private const CHAIN_DEPTH = 8;
 
-  /** @var array<int, array{links: array, open: bool}> Rantai atasan per pegawai (per instance). */
+  /** @var array<string, array{links: array, open: bool}> Rantai atasan per pegawai & unit kerja (per instance). */
   private array $chainCache = [];
 
   /** Workflow aktif yang berlaku bagi pelaksana dan domain perjalanan: yang paling spesifik lebih dulu. */
@@ -128,7 +129,8 @@ class SppdWorkflowService
    */
   public function generateApprovals(SppdRequest $sppd): bool
   {
-    $pelaksana = $sppd->user;
+    // Pelaksana luar OPD ditempatkan di unit pemilik: alur unit pembuat yang berlaku (HostedUser).
+    $pelaksana = $sppd->applicant();
     $workflow = $this->findWorkflow($pelaksana, $sppd->domain?->value);
 
     if (!$workflow || empty($workflow->steps)) {
@@ -344,8 +346,10 @@ class SppdWorkflowService
    */
   public function supervisorChain(User $user): array
   {
-    if (isset($this->chainCache[$user->id])) {
-      return $this->chainCache[$user->id];
+    // Pegawai luar OPD yang ditempatkan (HostedUser) punya rantai sendiri di unit pemilik.
+    $key = $user->id . '@' . $user->department_id;
+    if (isset($this->chainCache[$key])) {
+      return $this->chainCache[$key];
     }
 
     $links = [];
@@ -384,7 +388,7 @@ class SppdWorkflowService
       $current = $next;
     }
 
-    return $this->chainCache[$user->id] = ['links' => $links, 'open' => $open];
+    return $this->chainCache[$key] = ['links' => $links, 'open' => $open];
   }
 
   /**
@@ -511,7 +515,8 @@ class SppdWorkflowService
       }
 
       if ($subordinate['user']->id === $approver->id) {
-        $this->releaseStepToApplicant($approver, $steps[$position]['approver_id']);
+        // Bawahan (bukan $approver) yang diubah: bisa pegawai luar OPD yang pilihannya disimpan per unit pemilik.
+        $this->releaseStepToApplicant($subordinate['user'], $steps[$position]['approver_id']);
       } else {
         $this->insertSupervisor($subordinate['user'], $approver);
       }
@@ -1008,6 +1013,8 @@ class SppdWorkflowService
   private function handOverSubordinates(User $actor, User $outgoing, User $successor): void
   {
     $moved = User::where('atasan_id', $outgoing->id)->whereKeyNot($successor->id)->update(['atasan_id' => $successor->id]);
+    // Pilihan pejabat untuk pegawai luar OPD di unit ini ikut berpindah ke penggantinya.
+    $moved += CrossOpdAssignment::where('atasan_id', $outgoing->id)->where('user_id', '!=', $successor->id)->update(['atasan_id' => $successor->id]);
 
     $successor->update(['atasan_id' => $outgoing->atasan_id !== $successor->id ? $outgoing->atasan_id : null]);
     $outgoing->update(['atasan_id' => null]);
@@ -1192,7 +1199,7 @@ class SppdWorkflowService
   {
     Log::warning("Could not resolve approver for role '{$stepRole}' ({$status}) for SPPD {$sppd->id}");
 
-    $label = $this->roleLabelIn($stepRole, $sppd->user?->department_id);
+    $label = $this->roleLabelIn($stepRole, $sppd->ownerDepartment()?->id);
     if ($this->isExternalStep($stepRole)) {
       throw new \Exception("Gagal Mengajukan: Pejabat {$label} belum terdaftar. Hubungi Admin instansi tersebut atau Super Admin untuk melengkapinya di Data Pegawai.");
     }

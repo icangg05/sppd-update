@@ -214,7 +214,7 @@ Sistem ini **flat secara default**. Kedalaman disampaikan lewat batas tipis dan 
 
 ### Modal
 - **Style:** Kartu putih `rounded` (2px) + `shadow-2xl` + batas tipis, di atas backdrop `bg-slate-900/60 backdrop-blur-xs`. Header/isi/footer terbagi garis `slate-100`.
-- **Behavior:** Transisi masuk 300ms (naik + skala 95→100), keluar 200ms. Modal non-closeable **menggoyang** kartu (`animate-modal-shake`) saat diklik di luar — isyarat "tutup lewat tombol", bukan sekadar mengabaikan. Scroll body terkunci selama modal terbuka. Modal adalah pilihan terakhir; utamakan alur inline/progresif.
+- **Behavior:** Transisi masuk 300ms (naik + skala 95→100), keluar 200ms. Modal non-closeable **menggoyang** kartu (`animate-modal-shake`) saat diklik di luar — isyarat "tutup lewat tombol", bukan sekadar mengabaikan. Scroll body terkunci selama modal terbuka. Tombol Kembali (browser/HP) menutup modal paling atas, bukan pindah halaman (`overlayHistory` di `resources/js/app.js`), termasuk modal non-closeable; kecuali modal proses (`:back-closes="false"`) yang menggoyang kartu. Modal adalah pilihan terakhir; utamakan alur inline/progresif.
 
 ### Toast
 - **Style:** Kartu mengambang dengan bilah progres durasi (`toast-progress`) yang menyusut penuh→kosong dan **jeda saat hover**. Untuk umpan balik hasil aksi (mis. verifikasi TTE berhasil/gagal) yang harus terlihat, bukan diam.

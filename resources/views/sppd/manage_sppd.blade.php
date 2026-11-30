@@ -97,7 +97,7 @@
 									@endif
 								</td>
 								<td data-label="Aksi" class="px-4 py-3 text-right">
-									<x-sppd.print-link :href="$person['url']">Cetak</x-sppd.print-link>
+									<x-sppd.print-link :href="$person['url']" :caption="'SPPD ' . $person['user']->name">Cetak</x-sppd.print-link>
 								</td>
 							</tr>
 						@endforeach

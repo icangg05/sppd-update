@@ -20,13 +20,6 @@ return [
 
   'items' => [
     [
-      'title' => 'Tujuan Luar Negeri: Pilih Negara & Kota dari Daftar',
-      'description' => 'Kota tujuan SPPD luar negeri kini dipilih dari daftar sesuai negaranya, dengan pencarian. Kota yang belum ada bisa diketik manual lewat pilihan "Kota lain". Super Admin mengelola daftarnya di menu Data Negara & Data Kota Luar Negeri.',
-      'icon' => 'fa-solid fa-earth-asia',
-      'color' => 'emerald',
-      'date' => '2026-10-20',
-    ],
-    [
       'title' => 'Notifikasi Kini Lewat Telegram',
       'description' => 'Notifikasi pengajuan & persetujuan SPPD pindah dari WhatsApp ke Telegram. Hubungkan akun Telegram Anda sekali di menu Profil agar notifikasi tetap diterima.',
       'icon' => 'fa-brands fa-telegram',
@@ -37,13 +30,6 @@ return [
       'badge' => 'Terbaru',
       'guide' => 'guide.telegram',
       'guide_label' => 'Panduan Telegram',
-    ],
-    [
-      'title' => 'Admin OPD Bisa Menambah Jabatan Sendiri',
-      'description' => 'Tanpa pengajuan lagi: tambah jabatan langsung dari menu Data Jabatan atau form pegawai. Role sistem pegawai kini otomatis mengikuti jabatan yang dipilih.',
-      'icon' => 'fa-solid fa-id-badge',
-      'color' => 'indigo',
-      'date' => '2026-10-19',
     ],
     [
       'title' => 'Perjalanan Dinas Luar Negeri',

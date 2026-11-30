@@ -83,7 +83,7 @@
                             <td data-label="Cetak kuitansi" class="stack-block px-4 py-3">
                                 <div class="flex flex-wrap items-center justify-end gap-1.5">
                                     @if ($hasPanjar && $signersReady)
-                                        <x-sppd.print-link tone="secondary"
+                                        <x-sppd.print-link tone="secondary" :caption="'Kuitansi Panjar · ' . $person['name']"
                                             x-bind:href="'{{ route('sppd.stream.kuitansi-panjar', ['sppd' => $sppd, 'user_id' => $person['id']]) }}' + '&date=' + printDate">
                                             Cetak Panjar
                                         </x-sppd.print-link>
@@ -95,7 +95,7 @@
                                     @endif
 
                                     @if ($canPrint)
-                                        <x-sppd.print-link icon="fa-file-invoice"
+                                        <x-sppd.print-link icon="fa-file-invoice" :caption="'Kuitansi Rampung · ' . $person['name']"
                                             x-bind:href="'{{ route('sppd.stream.kuitansi-rampung', ['sppd' => $sppd, 'user_id' => $person['id']]) }}' + '&date=' + printDate">
                                             Cetak Rampung
                                         </x-sppd.print-link>

@@ -50,6 +50,28 @@
 					: null;
 			@endphp
 			<div class="p-5 grid grid-cols-1 gap-5 md:grid-cols-2">
+				@if ($canPickExternal)
+					{{-- Asal pelaksana, di luar dropdown (permintaan user): pegawai di luar unit kerja/OPD memakai
+					     anggaran, kop surat, dan alur unit kerja pembuat. Berganti asal tidak membuka dropdown. --}}
+					<div class="flex flex-wrap items-center gap-x-3 gap-y-2 md:col-span-2">
+						<div role="tablist" aria-label="Asal pelaksana" class="inline-flex rounded border border-slate-200 bg-slate-50 p-0.5">
+							@foreach (['unit' => ['Unit kerja saya', 'fa-building-user'], 'luar' => ['Luar unit kerja / OPD', 'fa-arrow-right-to-bracket']] as $tabKey => [$tabLabel, $tabIcon])
+								<button type="button" role="tab" aria-selected="{{ $pelaksanaTab === $tabKey ? 'true' : 'false' }}"
+									wire:click="setPelaksanaTab('{{ $tabKey }}')"
+									class="flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-sm px-3 py-1.5 text-xs font-bold transition-colors {{ $pelaksanaTab === $tabKey ? 'bg-white text-primary-700 shadow-2xs ring-1 ring-slate-200' : 'text-slate-500 hover:text-slate-700' }}">
+									<i class="fa-solid {{ $tabIcon }} text-[11px]"></i> {{ $tabLabel }}
+								</button>
+							@endforeach
+						</div>
+						<p class="text-xs text-slate-500">
+							@if ($externalTab)
+								Pegawai OPD lain. Anggaran, kop surat, dan alur persetujuan mengikuti unit kerja Anda.
+							@else
+								Pegawai di unit kerja Anda.
+							@endif
+						</p>
+					</div>
+				@endif
 				{{-- Pelaksana: dropdown dengan pencarian server-side (live) agar tidak memuat seluruh pegawai --}}
 				<div>
 					<label class="mb-1.5 block text-xs font-bold tracking-wide text-slate-600 uppercase">
@@ -114,7 +136,7 @@
 						<button type="button" x-ref="trigger" @click="toggle()"
 							class="flex w-full items-center justify-between gap-2 rounded border border-slate-300 bg-white px-3 py-2 text-sm shadow-2xs transition focus:border-primary-500 focus:outline-hidden focus:ring-1 focus:ring-primary-500">
 							<span class="truncate text-left {{ $selectedUserLabel ? 'text-slate-800' : 'text-slate-500' }}">
-								{{ $selectedUserLabel ?? '— Pilih Pegawai yang Berangkat —' }}
+								{{ $selectedUserLabel ?? ($externalTab ? '— Cari Pegawai di Luar Unit Kerja —' : '— Pilih Pegawai yang Berangkat —') }}
 							</span>
 							<i class="fa-solid fa-chevron-down text-xs text-slate-500 transition-transform"
 								:class="open && 'rotate-180'"></i>
@@ -138,7 +160,7 @@
 										@keydown.arrow-up.prevent="move(-1)"
 										@keydown.enter.prevent="pick()"
 										@keydown.tab.prevent="move($event.shiftKey ? -1 : 1)"
-										placeholder="Cari nama / NIP pegawai..."
+										placeholder="{{ $externalTab ? 'Cari nama / NIP pegawai OPD lain...' : 'Cari nama / NIP pegawai...' }}"
 										class="w-full rounded border border-slate-200 bg-slate-50 py-1.5 pl-8 pr-2 text-sm outline-none focus:border-primary-500 focus:bg-white focus:ring-1 focus:ring-primary-500">
 								</div>
 							</div>
@@ -173,7 +195,11 @@
 									</li>
 								@empty
 									<li class="px-3 py-2 text-xs text-slate-500">
-										{{ trim($searchUser) !== '' ? 'Pegawai tidak ditemukan.' : 'Belum ada pegawai.' }}
+										@if ($needsSearch)
+												Ketik minimal {{ \App\Services\SppdParticipants::EXTERNAL_MIN_SEARCH }} huruf nama atau NIP pegawai di luar unit kerja Anda. Anggaran, kop surat, dan alur persetujuan SPPD-nya mengikuti unit kerja Anda.
+											@else
+												{{ trim($searchUser) !== '' ? 'Pegawai tidak ditemukan.' : 'Belum ada pegawai.' }}
+											@endif
 									</li>
 								@endforelse
 								@if ($usersHasMore)

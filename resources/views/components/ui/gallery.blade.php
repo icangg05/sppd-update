@@ -118,6 +118,8 @@
 						.map((a) => ({ src: a.href, caption: a.dataset.caption || decodeURIComponent(a.href.split('/').pop()) }));
 					this.index = Math.max(0, this.items.findIndex((it) => it.src === link.href));
 					this.open = true;
+					// Tombol Kembali menutup galeri (lihat overlayHistory di resources/js/app.js).
+					window.overlayHistory?.open('gallery', { close: () => this.close() });
 					this.load();
 				},
 				// Kosongkan src dulu agar gambar yang sama tetap memicu event load.
@@ -141,6 +143,7 @@
 					this.zoomed = false;
 					this.src = ''; // batalkan unduhan yang belum selesai
 					this.state = 'idle';
+					window.overlayHistory?.release('gallery');
 				},
 				// Klik area kosong menutup galeri, kecuali akhir dari menggeser gambar.
 				backdropClose() {
@@ -148,7 +151,9 @@
 				},
 				onKey(e) {
 					if (!this.open) return;
-					if (e.key === 'Escape') { e.preventDefault(); this.close(); }
+					// Ditutup di tick berikutnya: modal di bawah galeri (mis. Dokumen SPPD) yang ikut
+					// menerima Esc ini masih melihat galeri di atasnya sehingga tidak ikut tertutup.
+					if (e.key === 'Escape') { e.preventDefault(); setTimeout(() => this.close()); }
 					if (e.key === 'ArrowLeft') { e.preventDefault(); this.go(this.index - 1); }
 					if (e.key === 'ArrowRight') { e.preventDefault(); this.go(this.index + 1); }
 				},

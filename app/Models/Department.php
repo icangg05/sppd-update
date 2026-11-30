@@ -377,6 +377,17 @@ class Department extends Model
   }
 
   /**
+   * Zona data unit ini: root zona + sub-unit yang berbagi data (sama dengan lingkup DPA). Diingat per
+   * objek: SPPD hasil eager-load berbagi satu objek unit, jadi daftar SPPD cukup menghitungnya sekali.
+   *
+   * @return \Illuminate\Support\Collection<int, int>
+   */
+  public function dataZoneIds(): \Illuminate\Support\Collection
+  {
+    return once(fn () => $this->getScopeRootDepartment()->getScopedRelatedIds()->map(fn ($id) => (int) $id));
+  }
+
+  /**
    * Get the letterhead for this department.
    * If not set, recursively search up the hierarchy to find a parent's letterhead.
    */

@@ -7,6 +7,8 @@ use App\Enums\SppdDomain;
 use App\Enums\SppdStatus;
 use App\Models\Budget;
 use App\Models\Country;
+use App\Models\Department;
+use App\Models\HostedUser;
 use App\Models\ForeignCity;
 use App\Models\Province;
 use App\Models\Regency;
@@ -21,6 +23,7 @@ use App\Services\ApproverNotifier;
 use App\Services\ImageCompressor;
 use App\Services\QueueHealthService;
 use App\Services\SppdFinanceOfficials;
+use App\Services\SppdParticipants;
 use App\Services\SppdWorkflowService;
 use App\Support\DocumentFolder;
 use App\Support\SppdDemoData;
@@ -33,6 +36,7 @@ use Illuminate\Validation\Rule;
 use Livewire\Component;
 use Livewire\WithFileUploads;
 use Livewire\Attributes\Layout;
+use Livewire\Attributes\Locked;
 
 #[Layout('layouts.app')]
 class SppdCreateDetails extends Component
@@ -44,6 +48,14 @@ class SppdCreateDetails extends Component
   public int $user_id;
   public string $domain;
   public ?int $sppd_id = null;
+
+  /**
+   * Unit kerja pemilik SPPD (sppd_requests.department_id): anggaran, kop surat, alur, dan aturan
+   * instansi (Inspektorat, Sabtu bawaan) mengikutinya. Sama dengan unit pelaksana, kecuali pelaksana
+   * dari luar unit kerja pembuat (lihat SppdParticipants::ownerDepartmentFor).
+   */
+  #[Locked]
+  public ?int $department_id = null;
 
   // Form inputs
   public ?int $budget_id = null;
@@ -81,6 +93,8 @@ class SppdCreateDetails extends Component
   public array $followers = [];
   public array $follower_positions = [];
   public string $searchFollower = '';
+  /** Tab daftar pengikut: 'unit' (unit kerja saya) atau 'luar' (pegawai di luar unit kerja/OPD). */
+  public string $followerTab = 'unit';
 
   // Destinations
   public array $destinations = [];
@@ -107,6 +121,9 @@ class SppdCreateDetails extends Component
   /** Memo allowsClashingTrips() selama satu request (pelaksana tidak berubah). */
   private ?bool $allowsClashingTrips = null;
 
+  /** Memo unit pemilik selama satu request. */
+  private ?Department $ownerMemo = null;
+
   public function mount(): void
   {
     abort_unless(Auth::user()->can('sppd.create'), 403, 'Anda tidak memiliki izin untuk mengisi detail SPPD.');
@@ -117,6 +134,7 @@ class SppdCreateDetails extends Component
       $sppd = SppdRequest::with(['destinations', 'followers', 'user.department'])->findOrFail($sppdId);
       $this->sppd_id = $sppd->id;
       $this->user_id = $sppd->user_id;
+      $this->department_id = $sppd->department_id ?? $sppd->user?->department_id;
       $this->domain = $sppd->domain->value;
 
       $this->budget_id = $sppd->budget_id;
@@ -174,10 +192,16 @@ class SppdCreateDetails extends Component
         return;
       }
 
-      $this->counts_saturday = $user->department?->type?->checksSaturdayByDefault() ?? false;
+      // Pegawai dari tab Unit kerja saya, atau dari luar unit kerja (SPPD milik unit kerja pembuat).
+      $owner = app(SppdParticipants::class)->ownerDepartmentFor(Auth::user(), $user);
+      abort_unless($owner !== null, 403, 'Pegawai ini tidak dapat dipilih sebagai pelaksana.');
+      $this->department_id = $owner->id;
+      $this->ownerMemo = $owner;
+
+      $this->counts_saturday = $owner->type?->checksSaturdayByDefault() ?? false;
       $this->counts_sunday = false;
 
-      $isInspektorat = (bool) $user->department?->usesManualNumbering();
+      $isInspektorat = $owner->usesManualNumbering();
       if ($isInspektorat) {
         $this->document_number = '090 / isi_nomor / ST / INSP./ 2026';
       }
@@ -187,25 +211,61 @@ class SppdCreateDetails extends Component
       // SPPD aktif lain tidak menghalangi: yang dicek adalah bentrok tanggal saat diajukan.
 
       // Alur wajib lengkap (semua tahap punya pejabat pasti) sebelum mengisi detail.
-      if (! SppdWorkflowService::isComplete(app(SppdWorkflowService::class)->simulateApprovals($user, $this->domain))) {
+      if (! SppdWorkflowService::isComplete(app(SppdWorkflowService::class)->simulateApprovals($this->applicant(), $this->domain))) {
         redirect()->route('sppd.create', ['user_id' => $user->getRouteKey(), 'domain' => $this->domain])
           ->with('error', 'Alur persetujuan ' . $user->name . ' belum lengkap. Lengkapi atau pilih pejabat pada tahap yang masih kosong terlebih dahulu.');
         return;
       }
     }
 
-    // Security check in mount
+    $this->authorizeOwner();
+  }
+
+  /** SPPD hanya diisi/diperbaiki oleh pengguna yang lingkupnya mencakup unit pemilik (Super Admin: semua). */
+  private function authorizeOwner(): void
+  {
+    $ids = app(SppdParticipants::class)->scopeIds(Auth::user());
+    abort_unless($ids === null || $ids->contains($this->department_id), 403, 'Unauthorized action.');
+  }
+
+  /** Unit kerja pemilik SPPD. */
+  private function owner(): ?Department
+  {
+    return $this->ownerMemo ??= $this->department_id ? Department::find($this->department_id) : null;
+  }
+
+  /** Pelaksana dalam konteks SPPD: pegawai luar unit kerja ditempatkan di unit pemilik (HostedUser). */
+  private function applicant(): User
+  {
+    return HostedUser::forOwner(User::with('department')->findOrFail($this->user_id), $this->owner());
+  }
+
+  public function setFollowerTab(string $tab): void
+  {
+    $this->followerTab = $tab === 'luar' && $this->showsFollowerTabs() ? 'luar' : 'unit';
+    $this->searchFollower = '';
+  }
+
+  /**
+   * Tab pengikut Unit kerja / Luar unit kerja: pembuat yang bisa memilih pegawai di luar lingkupnya, dan
+   * Super Admin (permintaan user 2026-11-28; untuk Super Admin "dalam" = zona data unit pemilik SPPD).
+   * Pilih pelaksana Super Admin tetap tanpa tab karena daftarnya sudah memuat semua pegawai.
+   */
+  private function showsFollowerTabs(): bool
+  {
+    return Auth::user()->hasRole('super_admin') || app(SppdParticipants::class)->canPickExternal(Auth::user());
+  }
+
+  /** Pegawai ini di luar tab Unit kerja (diberi keterangan asal instansinya). */
+  private function isOutsideFollowerUnit(User $user): bool
+  {
     if (! Auth::user()->hasRole('super_admin')) {
-      $dept = Auth::user()->department;
-      if ($dept) {
-        $allowedIds = $dept->getScopedRelatedIds();
-        if (! $allowedIds->contains($user->department_id)) {
-          abort(403, 'Unauthorized action.');
-        }
-      } elseif ($user->department_id !== Auth::user()->department_id) {
-        abort(403, 'Unauthorized action.');
-      }
+      return app(SppdParticipants::class)->isExternal(Auth::user(), $user);
     }
+
+    $zone = $this->owner()?->dataZoneIds();
+
+    return $zone !== null && ! $zone->contains((int) $user->department_id);
   }
 
   /**
@@ -392,7 +452,12 @@ class SppdCreateDetails extends Component
       throw $e;
     }
 
-    if (! $this->sppd_id && ! SppdWorkflowService::isComplete(app(SppdWorkflowService::class)->simulateApprovals(User::findOrFail($this->user_id), $this->domain))) {
+    if ($scopeError = $this->participantScopeError()) {
+      $this->toastError($scopeError, 'Gagal Mengajukan');
+      return;
+    }
+
+    if (! $this->sppd_id && ! SppdWorkflowService::isComplete(app(SppdWorkflowService::class)->simulateApprovals($this->applicant(), $this->domain))) {
       $this->toastError('Alur persetujuan belum lengkap. Kembali ke Tahap 1 untuk melengkapi pejabatnya.', 'Gagal Mengajukan');
       return;
     }
@@ -409,6 +474,48 @@ class SppdCreateDetails extends Component
   public function closeConfirmModal(): void
   {
     $this->showConfirmModal = false;
+  }
+
+  /**
+   * DPA harus milik unit pemilik, dan pengikut harus calon dari tab Unit kerja saya / Luar unit kerja
+   * (pengikut yang sudah tersimpan di SPPD yang diperbaiki tetap sah). Pesan kesalahan, atau null.
+   */
+  private function participantScopeError(): ?string
+  {
+    if ($this->budget_id && ! $this->budgetQuery()->whereKey($this->budget_id)->exists()) {
+      $this->addError('budget_id', 'DPA ini bukan milik unit kerja pemilik SPPD.');
+
+      return 'DPA yang dipilih bukan milik unit kerja pemilik SPPD.';
+    }
+
+    $ids = array_values(array_unique(array_map('intval', $this->followers)));
+    if ($ids === []) {
+      return null;
+    }
+
+    $pelaksana = User::findOrFail($this->user_id);
+    // Super Admin tidak dibatasi zona (seperti sebelumnya): pegawai aktif mana pun, bukan akun admin,
+    // sesuai status DPRD pelaksana. Pengguna lain: calon tab Unit kerja saya + Luar unit kerja.
+    $internal = Auth::user()->hasRole('super_admin')
+      ? $this->dprdMatching(User::where('is_active', true)->whereDoesntHave('roles', fn ($q) => $q->whereIn('name', ['super_admin', 'admin_opd'])), $pelaksana)
+      : $this->followerCandidatesQuery($pelaksana);
+    $allowed = $internal->whereKey($ids)->pluck('id')
+      ->merge($this->followerExternalQuery($pelaksana)->whereKey($ids)->pluck('id'))
+      ->merge($this->sppd_id ? SppdFollower::where('sppd_request_id', $this->sppd_id)->pluck('user_id') : [])
+      ->map(fn ($id) => (int) $id);
+    $invalid = array_diff($ids, $allowed->all());
+    if (in_array($pelaksana->id, $ids, true)) {
+      $invalid[] = $pelaksana->id;
+    }
+
+    if ($invalid === []) {
+      return null;
+    }
+
+    $names = User::whereKey($invalid)->pluck('name')->join(', ');
+    $this->addError('followers', "Pengikut tidak dapat dipilih: {$names}.");
+
+    return "Pengikut tidak dapat dipilih: {$names}.";
   }
 
   /**
@@ -436,12 +543,12 @@ class SppdCreateDetails extends Component
   }
 
   /**
-   * Pelaksana Inspektorat boleh diberi SPPD bertanggal bentrok dengan SPPD lain, untuk dirinya
+   * SPPD Inspektorat (unit pemilik) boleh bertanggal bentrok dengan SPPD lain, untuk pelaksana
    * maupun pengikutnya (lihat Department::allowsClashingTrips). Instansi lain tetap dicek.
    */
   private function allowsClashingTrips(): bool
   {
-    return $this->allowsClashingTrips ??= (bool) User::with('department')->find($this->user_id)?->department?->allowsClashingTrips();
+    return $this->allowsClashingTrips ??= (bool) $this->owner()?->allowsClashingTrips();
   }
 
   /** Pelaksana lalu pengikut sesuai urutan dipilih. */
@@ -573,9 +680,14 @@ class SppdCreateDetails extends Component
       $this->showConfirmModal = false;
       return;
     }
+    if ($scopeError = $this->participantScopeError()) {
+      $this->toastError($scopeError, 'Gagal Mengajukan');
+      $this->showConfirmModal = false;
+      return;
+    }
 
     $user = User::with('department')->findOrFail($this->user_id);
-    $usesTravelPositions = $this->usesTravelPositions($user);
+    $usesTravelPositions = $this->usesTravelPositions();
 
     // Inspektorat dalam daerah: jabatan perjalanan pelaksana & pengikut dipilih di modal ini, jadi
     // modal tetap terbuka agar pesan error tampil di samping pilihannya dan bisa langsung diperbaiki.
@@ -594,7 +706,8 @@ class SppdCreateDetails extends Component
     $countsSunday = $weekendChoice ? $this->counts_sunday : null;
     // PPTK, KPA, Bendahara tersimpan untuk pelaksana (dipilih di Portal Dokumen SPPD sebelumnya) dicatat
     // ke SPPD. Yang belum dipilih tidak ikut, jadi isi SPPD yang sudah ada (mis. saat perbaikan) tidak terhapus.
-    $financeAttributes = app(SppdFinanceOfficials::class)->attributesFor($user);
+    // Pelaksana luar unit kerja: pilihan untuk unit pemilik (HostedUser), bukan pilihan di OPD asalnya.
+    $financeAttributes = app(SppdFinanceOfficials::class)->attributesFor($this->applicant());
 
     try {
       DB::transaction(function () use (&$sppd, $travelPosition, $followerPositions, $countsSaturday, $countsSunday, $financeAttributes) {
@@ -707,6 +820,7 @@ class SppdCreateDetails extends Component
           $sppd = SppdRequest::create([
             'user_id' => $this->user_id,
             'creator_id' => Auth::id(),
+            'department_id' => $this->department_id,
             'budget_id' => $this->budget_id,
             'category_id' => $this->category_id,
             'purpose' => $this->purpose,
@@ -789,12 +903,12 @@ class SppdCreateDetails extends Component
   }
 
   /**
-   * Jabatan perjalanan hanya diminta untuk pelaksana Inspektorat pada perjalanan dalam daerah;
-   * luar daerah memakai alur normal (lihat SppdDomain::usesTravelPositions).
+   * Jabatan perjalanan hanya diminta untuk SPPD Inspektorat (unit pemilik) pada perjalanan dalam
+   * daerah; luar daerah memakai alur normal (lihat SppdDomain::usesTravelPositions).
    */
-  private function usesTravelPositions(User $pelaksana): bool
+  private function usesTravelPositions(): bool
   {
-    return (bool) $pelaksana->department?->usesManualNumbering()
+    return (bool) $this->owner()?->usesManualNumbering()
       && SppdDomain::tryFrom($this->domain)?->usesTravelPositions() === true;
   }
 
@@ -904,18 +1018,18 @@ class SppdCreateDetails extends Component
   }
 
   /**
-   * DPA tahun berjalan yang bisa dibebani. Mengikuti zona data OPD pelaksana, bukan department
-   * akun yang login: akun admin OPD induk bisa mengakses banyak department, sehingga scoping
-   * harus berdasarkan root zona pelaksana yang dipilih.
+   * DPA tahun berjalan yang bisa dibebani. Mengikuti zona data unit pemilik SPPD (unit pelaksana, atau
+   * unit kerja pembuat bila pelaksana dari luar), bukan department akun yang login: akun admin OPD
+   * induk bisa mengakses banyak department, sehingga scoping berdasarkan root zona unit pemilik.
    */
-  private function budgetQuery(User $pelaksana): \Illuminate\Database\Eloquent\Builder
+  private function budgetQuery(): \Illuminate\Database\Eloquent\Builder
   {
     $query = Budget::with('department')->where('year', now()->year);
-    $pelaksanaDept = $pelaksana->department;
-    if ($pelaksanaDept) {
-      $query->whereIn('department_id', $pelaksanaDept->getScopeRootDepartment()->getScopedRelatedIds());
+    $owner = $this->owner();
+    if ($owner) {
+      $query->whereIn('department_id', $owner->getScopeRootDepartment()->getScopedRelatedIds());
     } else {
-      $query->where('department_id', $pelaksana->department_id);
+      $query->whereRaw('1 = 0');
     }
 
     return $query;
@@ -930,10 +1044,10 @@ class SppdCreateDetails extends Component
         $q->whereIn('name', ['super_admin', 'admin_opd']);
       });
     if (Auth::user()->hasRole('super_admin')) {
-      // Pengikut harus sesuai department pelaksana (zona data OPD pelaksana).
-      $pelaksanaDept = $pelaksana->department;
-      if ($pelaksanaDept) {
-        $userQuery->whereIn('department_id', $pelaksanaDept->getScopeRootDepartment()->getScopedRelatedIds());
+      // Pengikut harus sesuai zona data unit pemilik SPPD (= unit pelaksana untuk SPPD buatan Super Admin).
+      $owner = $this->owner();
+      if ($owner) {
+        $userQuery->whereIn('department_id', $owner->getScopeRootDepartment()->getScopedRelatedIds());
       } else {
         $userQuery->where('department_id', $pelaksana->department_id);
       }
@@ -946,16 +1060,34 @@ class SppdCreateDetails extends Component
       }
     }
 
-    // Cocokkan status DPRD pengikut dengan pelaksana: pelaksana anggota DPRD
-    // hanya boleh mengikutsertakan sesama anggota DPRD, dan sebaliknya.
-    $dprdMember = fn ($q) => $q->whereHas('roles', fn ($r) => $r->whereIn('name', User::DPRD_ROLES));
-    if ($pelaksana->isDprdMember()) {
-      $userQuery->where($dprdMember);
-    } else {
-      $userQuery->whereNot($dprdMember);
-    }
+    return $this->dprdMatching($userQuery, $pelaksana);
+  }
 
-    return $userQuery;
+  /**
+   * Cocokkan status DPRD pengikut dengan pelaksana: pelaksana anggota DPRD hanya boleh
+   * mengikutsertakan sesama anggota DPRD, dan sebaliknya.
+   */
+  private function dprdMatching(\Illuminate\Database\Eloquent\Builder $userQuery, User $pelaksana): \Illuminate\Database\Eloquent\Builder
+  {
+    $dprdMember = fn ($q) => $q->whereHas('roles', fn ($r) => $r->whereIn('name', User::DPRD_ROLES));
+
+    return $pelaksana->isDprdMember() ? $userQuery->where($dprdMember) : $userQuery->whereNot($dprdMember);
+  }
+
+  /**
+   * Calon pengikut tab Luar unit kerja / OPD (SppdParticipants::external, tanpa anggota DPRD); Super Admin:
+   * pegawai di luar zona data unit pemilik SPPD. Pelaksana anggota DPRD hanya boleh diikuti sesama anggota
+   * DPRD, jadi tab ini kosong baginya.
+   */
+  private function followerExternalQuery(User $pelaksana): \Illuminate\Database\Eloquent\Builder
+  {
+    $participants = app(SppdParticipants::class);
+    $owner = $this->owner();
+    $query = Auth::user()->hasRole('super_admin') && $owner
+      ? $participants->outside($owner->dataZoneIds())
+      : $participants->external(Auth::user());
+
+    return $pelaksana->isDprdMember() ? $query->whereRaw('1 = 0') : $query;
   }
 
   /**
@@ -967,7 +1099,8 @@ class SppdCreateDetails extends Component
   {
     abort_unless(SppdDemoData::enabled(), 404);
 
-    $pelaksana = User::with('department')->findOrFail($this->user_id);
+    // Konteks unit pemilik (Inspektorat, DPA) untuk pelaksana luar unit kerja.
+    $pelaksana = $this->applicant();
     $candidates = $this->followerCandidatesQuery($pelaksana)
       ->whereKeyNot($pelaksana->id)
       ->inRandomOrder()
@@ -975,7 +1108,7 @@ class SppdCreateDetails extends Component
       ->get();
 
     $data = (new SppdDemoData($pelaksana, SppdDomain::from($this->domain), $this->counts_saturday, $this->counts_sunday))
-      ->make($this->budgetQuery($pelaksana)->get(), $candidates, ! $this->allowsClashingTrips(), $this->sppd_id);
+      ->make($this->budgetQuery()->get(), $candidates, ! $this->allowsClashingTrips(), $this->sppd_id);
 
     foreach ($data as $property => $value) {
       $this->{$property} = $value;
@@ -986,43 +1119,44 @@ class SppdCreateDetails extends Component
 
   public function render()
   {
-    $pelaksana = User::with('department')->findOrFail($this->user_id);
+    $pelaksana = User::with('department.parent.parent.parent')->findOrFail($this->user_id);
 
-    // Security check
-    if (! Auth::user()->hasRole('super_admin')) {
-      $dept = Auth::user()->department;
-      if ($dept) {
-        $allowedIds = $dept->getScopedRelatedIds();
-        if (! $allowedIds->contains($pelaksana->department_id)) {
-          abort(403, 'Unauthorized action.');
-        }
-      } elseif ($pelaksana->department_id !== Auth::user()->department_id) {
-        abort(403, 'Unauthorized action.');
-      }
-    }
+    $this->authorizeOwner();
 
-    $budgets = $this->budgetQuery($pelaksana)->get();
+    $budgets = $this->budgetQuery()->get();
 
     $categories = SppdCategory::all();
 
-    $userQuery = $this->followerCandidatesQuery($pelaksana);
-
-    // Tampilkan default 100 pegawai; selebihnya dicari lewat pencarian. Selalu
-    // dibatasi agar tidak memuat seluruh pegawai se-OPD sekaligus (berat).
-    if ($this->searchFollower !== '') {
-      $userQuery->where('name', 'like', '%' . $this->searchFollower . '%');
-    }
-    $users = $userQuery->with('roles')->orderBy('name')->limit(100)->get();
+    // Tab Unit kerja saya: tampilkan default 100 pegawai; selebihnya dicari lewat pencarian. Tab Luar
+    // unit kerja mencakup pegawai seluruh kota, jadi baru dicari setelah beberapa huruf.
+    $participants = app(SppdParticipants::class);
+    $canPickExternal = $this->showsFollowerTabs();
+    $externalTab = $canPickExternal && $this->followerTab === 'luar';
+    // Super Admin tidak punya unit kerja sendiri: tab pertamanya instansi pelaksana (unit pemilik SPPD).
+    $internalTabLabel = Auth::user()->hasRole('super_admin') ? 'Instansi pelaksana' : 'Unit kerja saya';
+    $outsideHint = Auth::user()->hasRole('super_admin') ? 'di luar instansi pelaksana' : 'di luar unit kerja Anda';
+    $term = trim($this->searchFollower);
+    $needsSearch = $externalTab && mb_strlen($term) < SppdParticipants::EXTERNAL_MIN_SEARCH;
+    $users = $needsSearch
+      ? collect()
+      : $participants->search($externalTab ? $this->followerExternalQuery($pelaksana) : $this->followerCandidatesQuery($pelaksana), $term)
+        ->with(['roles', 'department.parent.parent.parent'])->orderBy('name')->limit(100)->get();
 
     // Pengikut yang sudah dipilih dimuat terpisah (jumlahnya kecil) dan selalu tampil paling
     // atas daftar, juga saat tidak cocok dengan pencarian, agar terlihat siapa saja yang ikut.
     $selectedFollowerUsers = $this->followers
-      ? User::with('roles')->whereIn('id', $this->followers)->orderBy('name')->get()
+      ? User::with(['roles', 'department.parent.parent.parent'])->whereIn('id', $this->followers)->orderBy('name')->get()
       : collect();
     $users = $selectedFollowerUsers
       ->concat($users->whereNotIn('id', $selectedFollowerUsers->pluck('id')))
       ->reject(fn (User $u) => $u->id === $pelaksana->id)
       ->values();
+
+    // Asal instansi pegawai dari luar unit kerja pembuat (pelaksana & pengikut).
+    $origins = $users->concat([$pelaksana])
+      ->filter(fn (User $u) => $this->isOutsideFollowerUnit($u))
+      ->mapWithKeys(fn (User $u) => [$u->id => $u->originLabel()])
+      ->all();
 
     $provinces = Province::orderBy('name')->get();
     $countries = Country::selectOptions();
@@ -1051,10 +1185,13 @@ class SppdCreateDetails extends Component
       ? $otherTrips->filter(fn (SppdRequest $trip) => $trip->start_date->lte($period[1]) && $trip->end_date->gte($period[0]))->pluck('id')->all()
       : [];
 
-    $steps = $this->workflowSteps($pelaksana);
+    $steps = $this->workflowSteps($this->applicant());
 
-    $isInspektorat = (bool) $pelaksana->department?->usesManualNumbering();
-    $usesTravelPositions = $this->usesTravelPositions($pelaksana);
+    $owner = $this->owner();
+    $isInspektorat = (bool) $owner?->usesManualNumbering();
+    $usesTravelPositions = $this->usesTravelPositions();
+    // Pelaksana dari luar unit kerja: unit pemilik yang menanggung anggaran, kop surat, dan alur.
+    $hostName = $owner && $owner->id !== $pelaksana->department_id ? $owner->name : null;
 
     // Edit Perbaikan: catatan revisi ditampilkan di atas form.
     $editingSppd = $this->sppd_id ? SppdRequest::with(['reviser', 'approvals'])->find($this->sppd_id) : null;
@@ -1079,7 +1216,15 @@ class SppdCreateDetails extends Component
       'blockedDates',
       'isInspektorat',
       'usesTravelPositions',
-      'editingSppd'
+      'editingSppd',
+      'canPickExternal',
+      'externalTab',
+      'internalTabLabel',
+      'outsideHint',
+      'needsSearch',
+      'origins',
+      'hostName'
     ))->title('Detail Perjalanan Dinas');
   }
+
 }

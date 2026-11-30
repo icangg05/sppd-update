@@ -51,7 +51,8 @@
                 @if ($fileExt)
                   <x-ui.badge color="slate" class="font-mono" title="{{ basename($sppd->report->report_file) }}">{{ $fileExt }}</x-ui.badge>
                 @endif
-                <a href="{{ asset('storage/' . $sppd->report->report_file) }}" target="_blank" rel="noopener" class="{{ $viewLink }}">Lihat file</a>
+                <a href="{{ asset('storage/' . $sppd->report->report_file) }}" target="_blank" rel="noopener" class="{{ $viewLink }}"
+                  @if (strtolower(pathinfo($sppd->report->report_file, PATHINFO_EXTENSION)) === 'pdf') data-pdf data-caption="Laporan Perjalanan Dinas" @endif>Lihat file</a>
               @else
                 <span class="{{ $missingBadge }}">Belum diunggah</span>
               @endif

@@ -56,19 +56,11 @@ class SppdController extends Controller
 
     $query = SppdRequest::with(['user', 'category', 'budget.department']);
 
-    // Filter by department hierarchy (Option B)
+    // Filter by department hierarchy (Option B): SPPD milik unit dalam lingkup.
     if (! Auth::user()->hasRole('super_admin')) {
       $dept = Auth::user()->department;
-      if ($dept) {
-        $allowedIds = $dept->getScopedRelatedIds();
-        $query->whereHas('user', function ($q) use ($allowedIds) {
-          $q->whereIn('department_id', $allowedIds);
-        });
-      } else {
-        $query->whereHas('user', function ($q) {
-          $q->where('department_id', Auth::user()->department_id);
-        });
-      }
+      $query->whereHas('user')
+        ->whereIn('sppd_requests.department_id', $dept ? $dept->getScopedRelatedIds() : [Auth::user()->department_id]);
     }
 
     // Filter by status
@@ -169,7 +161,9 @@ class SppdController extends Controller
     abort_unless(hash_equals($sppd->publicToken(), $token), 404);
 
     $sppd->load([
-      'user.department',
+      // Rantai induk unit: keterangan "Luar unit kerja · instansi › unit" (User::originLabel).
+      'user.department.parent.parent.parent',
+      'department',
       'user.position',
       'user.roles',
       'creator',
@@ -177,7 +171,7 @@ class SppdController extends Controller
       'category',
       'destinations.province',
       'destinations.regency',
-      'followers.user',
+      'followers.user.department.parent.parent.parent',
     ]);
 
     // QR halaman ini (kanan atas) agar mudah dibuka/dibagikan dari perangkat lain.
@@ -292,9 +286,9 @@ class SppdController extends Controller
     $this->authorizeSppdAccess($sppd);
     abort_unless(in_array($sppd->status->value, ['approved', 'completed']), 403, 'Aksi ini tidak diizinkan karena pengajuan SPPD belum disetujui sepenuhnya.');
 
-    // PPTK harus pegawai aktif di zona data OPD pemohon (root zona + sub-unit
-    // yang berbagi data) — sama dengan kandidat SppdFinanceOfficials::candidates.
-    $dept = $sppd->user->department;
+    // PPTK harus pegawai aktif di zona data unit pemilik SPPD (root zona + sub-unit yang berbagi
+    // data). Pelaksana luar OPD: zona unit pembuat, bukan OPD asal pelaksana.
+    $dept = $sppd->ownerDepartment();
     $allowedDeptIds = $dept
       ? $dept->getScopeRootDepartment()->getScopedRelatedIds()->all()
       : array_filter([$sppd->user->department_id]);
@@ -444,9 +438,10 @@ class SppdController extends Controller
       'is_approved' => in_array($sppd->status, [SppdStatus::APPROVED, SppdStatus::COMPLETED]),
       'qr_image' => null,
       'duration' => $duration,
+      // Kop unit pemilik SPPD (unit pembuat bila pelaksana dari luar unit kerja/OPD).
       'letterhead_url' => $sppd->usesDprdSptFormat()
-        ? $sppd->user->department->getInheritedLetterheadSecond()
-        : $sppd->user->department?->getInheritedLetterhead(),
+        ? $sppd->ownerDepartment()?->getInheritedLetterheadSecond()
+        : $sppd->ownerDepartment()?->getInheritedLetterhead(),
     ];
 
     if ($pdfData['is_approved'] && $sppd->isSigned('spt')) {
@@ -512,7 +507,8 @@ class SppdController extends Controller
       // Jabatan perjalanan (Inspektorat dalam daerah): milik pelaksana di SPPD-nya, atau milik
       // pengikut. Luar daerah memakai jabatan struktural.
       'travel_position' => $sppd->usesTravelPositions() ? ($isMain ? $sppd->travel_position : $follower?->travel_position) : null,
-      'letterhead_url' => $targetUser->department?->getInheritedLetterhead(),
+      // Pegawai dari luar instansi pemilik memakai kop unit pemilik (lihat SppdRequest::documentDepartmentFor).
+      'letterhead_url' => $sppd->documentDepartmentFor($targetUser)?->getInheritedLetterhead(),
     ];
 
     if ($pdfData['is_approved'] && $sppd->isSigned('sppd')) {
@@ -574,8 +570,8 @@ class SppdController extends Controller
     // Uang Sebesar = Total Rincian Biaya + Total Pengeluaran Riil
     $uangSebesar = $totalCosts + $totalActual;
 
-    // Data instansi & budget
-    $department = $sppd->user->department;
+    // Data instansi (unit pemilik SPPD) & budget
+    $department = $sppd->ownerDepartment();
     $budget = $sppd->budget;
     $deptName = $department?->name ?? '-';
 
@@ -653,8 +649,8 @@ class SppdController extends Controller
     $panjar = $sppd->advanceReceipts->where('user_id', $userId)->first();
     $panjarAmount = $panjar?->amount ?? 0;
 
-    // Data instansi & budget
-    $department = $sppd->user->department;
+    // Data instansi (unit pemilik SPPD) & budget
+    $department = $sppd->ownerDepartment();
     $budget = $sppd->budget;
     $deptName = $department?->name ?? '-';
 
@@ -739,8 +735,8 @@ class SppdController extends Controller
 
     $pptk = $sppd->pptk;
 
-    // Data instansi
-    $department = $sppd->user->department;
+    // Data instansi (unit pemilik SPPD)
+    $department = $sppd->ownerDepartment();
 
     // KPA (Setuju Bayar) yang dicatat di SPPD (dipilih untuk pelaksana, lihat SppdFinanceOfficials).
     $pimpinan = $sppd->kpa;
@@ -807,8 +803,8 @@ class SppdController extends Controller
     // Kuitansi Panjar (yang telah dibayar semula)
     $panjarAmount = $sppd->advanceReceipts->where('user_id', $userId)->sum('amount');
 
-    // Data instansi
-    $department = $sppd->user->department;
+    // Data instansi (unit pemilik SPPD)
+    $department = $sppd->ownerDepartment();
 
     // KPA (Setuju Bayar) & bendahara yang dicatat di SPPD (dipilih untuk pelaksana, lihat SppdFinanceOfficials).
     $pimpinan = $sppd->kpa;

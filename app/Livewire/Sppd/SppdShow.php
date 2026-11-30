@@ -55,7 +55,8 @@ class SppdShow extends Component
   public function getSppd(): SppdRequest
   {
     return SppdRequest::with([
-      'user.department',
+      'user.department.parent.parent.parent',
+      'department',
       'user.position',
       'user.roles',
       'creator',
@@ -65,7 +66,7 @@ class SppdShow extends Component
       'category',
       'destinations.province',
       'destinations.regency',
-      'followers.user',
+      'followers.user.department.parent.parent.parent',
       'approvals.approver',
       'costDetails',
       'actualExpenses',

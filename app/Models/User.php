@@ -278,6 +278,22 @@ class User extends Authenticatable
     return $this->position?->name ?? $this->primaryRoleLabel($fallback);
   }
 
+  /** Asal pegawai: instansi teratas › unit kerja, mis. "Dinas Sosial › Bidang Rehabilitasi". */
+  public function originLabel(): string
+  {
+    $unit = $this->department;
+    if (! $unit) {
+      return 'Tanpa unit kerja';
+    }
+
+    $top = $unit;
+    while ($top->parent) {
+      $top = $top->parent;
+    }
+
+    return $top->id === $unit->id ? $top->name : "{$top->name} › {$unit->name}";
+  }
+
   /**
    * Satu keterangan di bawah nama pelaksana (detail SPPD & halaman publik), prioritas:
    * NIP → jabatan ("Anggota DPRD" bagi anggota DPRD) → label role.

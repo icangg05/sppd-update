@@ -5,10 +5,13 @@ namespace App\Livewire\Sppd;
 use App\Enums\ApprovalStatus;
 use App\Enums\SppdDomain;
 use App\Livewire\Concerns\InteractsWithToast;
+use App\Models\Department;
+use App\Models\HostedUser;
 use App\Models\Position;
 use App\Models\SppdApproval;
 use App\Models\SppdRequest;
 use App\Models\User;
+use App\Services\SppdParticipants;
 use App\Services\SppdWorkflowService;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Str;
@@ -25,6 +28,11 @@ class SppdCreate extends Component
 
   public ?int $user_id = null;
   public string $searchUser = '';
+  /**
+   * Tab daftar pelaksana: 'unit' (unit kerja saya) atau 'luar' (pegawai di luar unit kerja/OPD; SPPD-nya
+   * memakai anggaran, kop surat, dan alur unit kerja pembuat, lihat SppdParticipants).
+   */
+  public string $pelaksanaTab = 'unit';
   public string $domain = 'dalam_daerah';
   public array $steps = [];
   public bool $hasHeader = false;
@@ -32,6 +40,9 @@ class SppdCreate extends Component
   public string $errorMessage = '';
   public string $errorMessageRole = '';
   public array $userInfo = [];
+
+  /** Memo unit pemilik per pelaksana selama satu request (lihat ownerDepartment). */
+  private array $ownerCache = [];
 
   /**
    * Wizard Lengkapi Pejabat (per tahap, lewat tombol Lengkapi):
@@ -71,6 +82,10 @@ class SppdCreate extends Component
       $decoded = Hashids::decode($hashid);
       if (! empty($decoded)) {
         $this->user_id = (int) $decoded[0];
+        $restored = User::find($this->user_id);
+        if ($restored && app(SppdParticipants::class)->isExternal(Auth::user(), $restored)) {
+          $this->pelaksanaTab = 'luar';
+        }
         $this->checkWorkflow();
       }
     }
@@ -79,6 +94,12 @@ class SppdCreate extends Component
   public function updatedUserId(): void
   {
     $this->checkWorkflow();
+  }
+
+  public function setPelaksanaTab(string $tab): void
+  {
+    $this->pelaksanaTab = $tab === 'luar' && app(SppdParticipants::class)->canPickExternal(Auth::user()) ? 'luar' : 'unit';
+    $this->searchUser = '';
   }
 
   public function selectUser(int $id): void
@@ -116,6 +137,15 @@ class SppdCreate extends Component
       'role_label' => $user->primaryRoleLabel(),
     ];
 
+    // Hanya pegawai dari tab Unit kerja saya / Luar unit kerja (user_id bisa diisi dari URL atau klien).
+    $owner = $this->ownerDepartment($user);
+    if (! $owner) {
+      $this->errorMessage = 'Pegawai ini tidak dapat dipilih sebagai pelaksana.';
+      return;
+    }
+    // Pelaksana luar unit kerja ditempatkan di unit pembuat: alur & kop surat unit pembuat yang berlaku.
+    $user = HostedUser::forOwner($user, $owner);
+
     // SPPD aktif lain tidak menghalangi: bentrok tanggal baru dicek di Tahap 2 (lihat
     // SppdRequest::clashingForUsers), karena SPT/SPPD perlu dibuat jauh hari.
 
@@ -130,7 +160,7 @@ class SppdCreate extends Component
     }
 
     // 2. Cek Kop Surat
-    $this->hasHeader = (bool) ($user->department?->getInheritedLetterhead() && Str::contains($user->department->getInheritedLetterhead(), '/'));
+    $this->hasHeader = (bool) ($owner->getInheritedLetterhead() && Str::contains($owner->getInheritedLetterhead(), '/'));
 
     // 3. Verifikasi Kelengkapan Pejabat: setiap tahap wajib punya pejabat pasti.
     $missing = collect($this->steps)->where('status', 'not_found');
@@ -149,7 +179,7 @@ class SppdCreate extends Component
     }
 
     if (! $this->hasHeader) {
-      $this->errorMessage = 'Unit kerja ' . e($this->userInfo['department']) . ' belum mengunggah <strong class="font-semibold">Kop Surat</strong> Resmi. Harap hubungi <strong class="font-semibold">Admin OPD</strong> Anda untuk melengkapi data dokumen.';
+      $this->errorMessage = 'Unit kerja ' . e($owner->name) . ' belum mengunggah <strong class="font-semibold">Kop Surat</strong> Resmi. Harap hubungi <strong class="font-semibold">Admin OPD</strong> Anda untuk melengkapi data dokumen.';
       return;
     }
 
@@ -374,9 +404,22 @@ class SppdCreate extends Component
       && $this->canManageDepartment(User::find($officialId)?->department_id);
   }
 
+  /** Pelaksana dalam konteks SPPD: pegawai luar unit kerja ditempatkan di unit pembuat (HostedUser). */
   private function pelaksana(): User
   {
-    return User::with('department.parent')->findOrFail($this->user_id);
+    $user = User::with('department.parent')->findOrFail($this->user_id);
+
+    return HostedUser::forOwner($user, $this->ownerDepartment($user));
+  }
+
+  /** Unit pemilik SPPD bila pegawai ini pelaksananya, atau null bila tidak bisa dipilih (SppdParticipants). */
+  private function ownerDepartment(User $user): ?Department
+  {
+    if (! array_key_exists($user->id, $this->ownerCache)) {
+      $this->ownerCache[$user->id] = app(SppdParticipants::class)->ownerDepartmentFor(Auth::user(), $user);
+    }
+
+    return $this->ownerCache[$user->id];
   }
 
   /** Super Admin mengelola semua unit; pembuat SPPD lain hanya unit dalam lingkupnya. */
@@ -416,64 +459,55 @@ class SppdCreate extends Component
 
   public function render()
   {
-    $query = User::where('is_active', true)
-      // Pegawai tanpa unit kerja tidak bisa jadi pelaksana (tak punya anggaran/alur).
-      ->whereNotNull('department_id')
-      // Akun administratif (super_admin & admin_opd) bukan pelaksana perjalanan.
-      // Tenaga Mitra boleh jadi pelaksana (alur khusus Tenaga Mitra, atau alur Staf; lihat SppdWorkflowService::findWorkflow).
-      ->whereDoesntHave('roles', function ($q) {
-        $q->whereIn('name', ['super_admin', 'admin_opd']);
-      });
-
-    // Filter: selain Super Admin hanya melihat pegawai di instansinya + sub-department
-    if (! Auth::user()->hasRole('super_admin')) {
-      $dept = Auth::user()->department;
-      if ($dept) {
-        $query->whereIn('department_id', $dept->getScopedRelatedIds());
-      } else {
-        $query->where('department_id', Auth::user()->department_id);
-      }
-    }
-
-    // Pencarian server-side: hanya muat sebagian data (bukan seluruh pegawai).
-    if (trim($this->searchUser) !== '') {
-      $term = trim($this->searchUser);
-      $query->where(function ($q) use ($term) {
-        $q->where('name', 'like', "%{$term}%")
-          ->orWhere('nip', 'like', "%{$term}%");
-      });
-    }
+    $participants = app(SppdParticipants::class);
+    $canPickExternal = $participants->canPickExternal(Auth::user());
+    $externalTab = $canPickExternal && $this->pelaksanaTab === 'luar';
+    $term = trim($this->searchUser);
+    // Tab Luar unit kerja mencakup pegawai seluruh kota: baru dicari setelah beberapa huruf.
+    $needsSearch = $externalTab && mb_strlen($term) < SppdParticipants::EXTERNAL_MIN_SEARCH;
 
     $limit = 25;
-    // position + roles + rantai induk unit: untuk keterangan jabatan (User::jabatanLabel) tanpa query per baris.
-    $users = $query->with(['roles', 'position', 'department.parent.parent.parent'])->orderBy('name')->limit($limit + 1)->get();
+    if ($needsSearch) {
+      $users = collect();
+    } else {
+      // Tenaga Mitra boleh jadi pelaksana (alur khusus Tenaga Mitra, atau alur Staf; lihat SppdWorkflowService::findWorkflow).
+      $query = $externalTab ? $participants->external(Auth::user()) : $participants->internal(Auth::user());
+      // position + roles + rantai induk unit: untuk keterangan jabatan (User::jabatanLabel) tanpa query per baris.
+      $users = $participants->search($query, $term)
+        ->with(['roles', 'position', 'department.parent.parent.parent'])->orderBy('name')->limit($limit + 1)->get();
+    }
     $usersHasMore = $users->count() > $limit;
     $users = $users->take($limit);
 
     // Pegawai terpilih untuk ditampilkan di trigger (tetap tampil walau di luar hasil pencarian).
     $selectedUser = $this->user_id ? User::with(['roles', 'position', 'department.parent.parent.parent'])->find($this->user_id) : null;
+    $owner = $selectedUser ? $this->ownerDepartment($selectedUser) : null;
+    // Pelaksana dalam konteks SPPD (pegawai luar unit kerja ditempatkan di unit pembuat).
+    $applicant = $selectedUser && $owner ? HostedUser::forOwner($selectedUser, $owner) : $selectedUser;
+    $isHosted = $applicant instanceof HostedUser;
 
     $workflowService = app(SppdWorkflowService::class);
     $isSuperAdmin = Auth::user()->hasRole('super_admin');
 
-    // Super Admin melihat pegawai seluruh instansi: tampilkan asal instansi induk & unit kerja.
-    $userOrigins = $isSuperAdmin
+    // Super Admin melihat pegawai seluruh instansi, dan tab Luar unit kerja berisi pegawai instansi lain:
+    // tampilkan asal instansi induk & unit kerja.
+    $userOrigins = $isSuperAdmin || $externalTab
       ? $users->mapWithKeys(fn (User $u) => [$u->id => $this->originOf($u)])->filter()->all()
       : [];
-    $pelaksanaOrigin = $isSuperAdmin && $selectedUser ? $this->originOf($selectedUser) : null;
+    $pelaksanaOrigin = ($isSuperAdmin || $isHosted) && $selectedUser ? $this->originOf($selectedUser) : null;
 
     // Data wizard Lengkapi Pejabat untuk langkah yang sedang tampil (hanya saat modal terbuka).
     $official = null;
     $wizardStep = $this->officialReplaceId
       ? collect($this->steps)->where('status', 'found')->where('role', $this->officialRole)->firstWhere('approver_id', $this->officialReplaceId)
       : collect($this->steps)->where('status', 'not_found')->firstWhere('role', $this->officialRole);
-    if ($this->showOfficialModal && $selectedUser && $wizardStep) {
+    if ($this->showOfficialModal && $applicant && $wizardStep) {
       $role = $wizardStep['role'];
       $candidate = $this->officialCandidateId
-        ? $workflowService->officialCandidate($role, $selectedUser, $this->officialCandidateId)
+        ? $workflowService->officialCandidate($role, $applicant, $this->officialCandidateId)
         : null;
       $positions = $candidate && $this->officialStep >= 2
-        ? $workflowService->officialPositions($role, $selectedUser, $candidate['id'], $this->officialReplaceId)
+        ? $workflowService->officialPositions($role, $applicant, $candidate['id'], $this->officialReplaceId)
         : [];
       $outgoing = $this->officialReplaceId ? User::with(['position', 'department'])->find($this->officialReplaceId) : null;
 
@@ -484,7 +518,7 @@ class SppdCreate extends Component
         'step'       => $candidate ? $this->officialStep : 1,
         'candidate'  => $candidate,
         'candidates' => $this->officialStep === 1 || ! $candidate
-          ? $workflowService->officialCandidates($role, $selectedUser, $this->officialSearch)
+          ? $workflowService->officialCandidates($role, $applicant, $this->officialSearch)
           : [],
         'positions'  => $positions,
         'position'   => collect($positions)->firstWhere('id', $this->officialPositionId),
@@ -506,7 +540,7 @@ class SppdCreate extends Component
       : [];
 
     // Ikon edit di node terisi: Kabid/Asisten dipilih ulang, role tunggal (Sekretaris, Kepala, ...) diganti pejabatnya.
-    $canManagePelaksana = $selectedUser && $this->canManageDepartment($selectedUser->department_id);
+    $canManagePelaksana = $applicant && $owner && $this->canManageDepartment($applicant->department_id);
     $editActions = $selectedUser
       ? collect($this->steps)->where('status', 'found')->mapWithKeys(fn (array $step) => [$step['role'] => match (true) {
         $workflowService->isReassignable($step['role']) => $canManagePelaksana ? 'chooseStep' : null,
@@ -518,17 +552,17 @@ class SppdCreate extends Component
     // SPPD aktif pelaksana (termasuk sebagai pengikut dan lewat akunnya di OPD lain) sebagai
     // acuan memilih tanggal yang tidak bentrok di Tahap 2. Tidak perlu untuk Inspektorat
     // karena SPPD-nya tidak dicek bentrok (Department::allowsClashingTrips).
-    $activeTrips = $selectedUser && ! $selectedUser->department?->allowsClashingTrips()
+    $activeTrips = $selectedUser && ! ($owner ?? $selectedUser->department)?->allowsClashingTrips()
       ? SppdRequest::activeForUsers(collect([$selectedUser]))[$selectedUser->id] ?? collect()
       : collect();
 
-    $supervisorModal = $this->showSupervisorModal && $selectedUser
-      ? $this->supervisorModalData($workflowService, $selectedUser)
+    $supervisorModal = $this->showSupervisorModal && $applicant
+      ? $this->supervisorModalData($workflowService, $applicant)
       : null;
 
     return view('livewire.sppd.create', compact(
       'users', 'usersHasMore', 'selectedUser', 'isSuperAdmin', 'pelaksanaOrigin', 'userOrigins', 'official', 'completable',
-      'editActions', 'canManagePelaksana', 'supervisorModal', 'activeTrips'
+      'editActions', 'canManagePelaksana', 'supervisorModal', 'activeTrips', 'canPickExternal', 'externalTab', 'needsSearch'
     ))->title('Buat SPPD Baru');
   }
 

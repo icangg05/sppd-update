@@ -243,9 +243,9 @@
     </x-slot>
   </x-ui.modal>
 
-  {{-- Modal proses: tampil selama backup diproses worker; tidak bisa ditutup,
-       menutup sendiri saat $processing menjadi false (pollBackup). --}}
-  <x-ui.modal show="$wire.processing" :closeable="false" title="Membuat Backup Database"
+  {{-- Modal proses: tampil selama backup diproses worker; tidak bisa ditutup (termasuk lewat
+       tombol Kembali), menutup sendiri saat $processing menjadi false (pollBackup). --}}
+  <x-ui.modal show="$wire.processing" :closeable="false" :back-closes="false" title="Membuat Backup Database"
     description="Mohon tunggu, jangan tutup halaman ini" icon="fa-solid fa-database text-primary-600" maxWidth="max-w-sm">
     <div class="flex flex-col items-center gap-3 py-4 text-center">
       <div class="flex size-14 items-center justify-center rounded-full bg-primary-50 text-2xl text-primary-600">

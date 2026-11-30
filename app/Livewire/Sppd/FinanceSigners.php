@@ -42,7 +42,7 @@ class FinanceSigners extends Component
 
   private function sppd(): SppdRequest
   {
-    return SppdRequest::with(['user.department', 'pptk.position', 'kpa.position', 'bendahara.position'])->findOrFail($this->sppdId);
+    return SppdRequest::with(['user.department', 'department', 'pptk.position', 'kpa.position', 'bendahara.position'])->findOrFail($this->sppdId);
   }
 
   public function canManage(): bool
@@ -103,7 +103,8 @@ class FinanceSigners extends Component
       return;
     }
     $service = app(SppdFinanceOfficials::class);
-    if (! $service->isCandidate($sppd->user, $role, $this->financeChoiceId)) {
+    // Pelaksana luar OPD: calon dari instansi unit pemilik SPPD (SppdRequest::applicant).
+    if (! $service->isCandidate($sppd->applicant(), $role, $this->financeChoiceId)) {
       $this->addError('financeChoiceId', $role === 'bendahara'
         ? 'Pilih pegawai aktif berjabatan Bendahara di instansi pelaksana.'
         : 'Pilih pegawai aktif di instansi pelaksana.');
@@ -133,7 +134,7 @@ class FinanceSigners extends Component
    */
   private function financeModalData(SppdRequest $sppd, SppdFinanceOfficials $service): ?array
   {
-    $pelaksana = $this->showFinanceModal ? $sppd->user : null;
+    $pelaksana = $this->showFinanceModal ? $sppd->applicant() : null;
     if (! $pelaksana || ! SppdFinanceOfficials::isRole($this->financeRole)) {
       return null;
     }
@@ -168,7 +169,7 @@ class FinanceSigners extends Component
   {
     $sppd = $this->sppd();
     $service = app(SppdFinanceOfficials::class);
-    $pelaksana = $sppd->user;
+    $pelaksana = $sppd->applicant();
 
     $items = [
       'pptk' => ['user' => $sppd->pptk, 'label' => null],

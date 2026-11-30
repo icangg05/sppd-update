@@ -9,7 +9,8 @@ trait AuthorizesSppdAccess
 {
     /**
      * Pastikan user yang sedang login berhak mengakses SPPD ini.
-     * super_admin bebas; lainnya dibatasi hierarki department — konsisten dengan SppdController::index().
+     * super_admin bebas; lainnya dibatasi hierarki department unit pemilik SPPD (unit pelaksana, atau unit
+     * pembuat bila pelaksana dari luar unit kerja/OPD) — konsisten dengan SppdController::index().
      */
     protected function authorizeSppdAccess(SppdRequest $sppd): void
     {
@@ -22,7 +23,7 @@ trait AuthorizesSppdAccess
         $dept = $user->department;
         $allowedIds = $dept ? $dept->getScopedRelatedIds() : collect([$user->department_id]);
 
-        abort_unless($allowedIds->contains($sppd->user->department_id), 403, 'Anda tidak memiliki akses ke SPPD ini.');
+        abort_unless($allowedIds->contains($sppd->department_id), 403, 'Anda tidak memiliki akses ke SPPD ini.');
     }
 
     /**

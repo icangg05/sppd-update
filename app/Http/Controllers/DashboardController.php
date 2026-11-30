@@ -109,7 +109,8 @@ class DashboardController extends Controller
 
   /**
    * Query dasar SPPD sesuai lingkup: super_admin = semua,
-   * admin/leadership = pengaju dalam lingkup OPD, requester = milik sendiri.
+   * admin/leadership = SPPD milik unit dalam lingkup OPD (termasuk pelaksana luar unit kerja/OPD),
+   * requester = milik sendiri.
    */
   private function scopedSppd(User $user): Builder
   {
@@ -119,7 +120,7 @@ class DashboardController extends Controller
 
     $ids = $this->budgetScopeIds($user) ?? collect([0]);
 
-    return SppdRequest::whereHas('user', fn ($q) => $q->whereIn('department_id', $ids));
+    return SppdRequest::whereHas('user')->whereIn('sppd_requests.department_id', $ids);
   }
 
   /**

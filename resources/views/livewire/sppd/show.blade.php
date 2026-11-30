@@ -189,6 +189,14 @@
 							@endif
 							{{-- Satu keterangan saja, prioritas: NIP → jabatan ("Anggota DPRD" bagi anggota DPRD) → label role. --}}
 							<span @class(['block text-xs text-slate-500', 'font-mono' => filled($sppd->pelaksana()->nip)])>{{ $sppd->pelaksana()->nipOrJabatanLabel() }}</span>
+							@if ($sppd->isOutsideOwner($sppd->user))
+								{{-- Pelaksana luar unit kerja/OPD: anggaran, kop, dan alur mengikuti unit pemilik SPPD. --}}
+								<span class="mt-1 inline-flex items-start gap-1 rounded bg-amber-50 px-1.5 py-0.5 text-[11px] font-semibold text-amber-700 ring-1 ring-inset ring-amber-600/20"
+									title="Pegawai dari luar unit kerja {{ $sppd->department?->name }}">
+									<i class="fa-solid fa-arrow-right-to-bracket mt-0.5 text-[9px]"></i>
+									<span>Luar unit kerja · {{ $sppd->user->originLabel() }}</span>
+								</span>
+							@endif
 						</dd>
 					</div>
 					<div class="{{ $fieldCell }}">
@@ -269,7 +277,8 @@
 								<i class="fa-solid fa-eye text-[10px] text-slate-500"></i> Lihat
 							</x-ui.gallery-link>
 						@else
-							<a href="{{ $attachmentUrl }}" target="_blank" rel="noopener" class="{{ $smallSecondaryBtn }}">
+							<a href="{{ $attachmentUrl }}" target="_blank" rel="noopener" class="{{ $smallSecondaryBtn }}"
+								@if ($sppd->attachmentIsPdf()) data-pdf data-caption="{{ $attachmentName }}" @endif>
 								<i class="fa-solid fa-arrow-up-right-from-square text-[10px] text-slate-500"></i> Buka
 							</a>
 						@endif
@@ -361,6 +370,12 @@
 										@if ($f->travel_position)
 											<span class="block text-xs text-slate-500">{{ $f->travel_position }}</span>
 										@endif
+										@if ($sppd->isOutsideOwner($f->user))
+											<span class="mt-0.5 flex items-start gap-1 text-[11px] font-semibold text-amber-700" title="Pegawai dari luar unit kerja {{ $sppd->department?->name }}">
+												<i class="fa-solid fa-arrow-right-to-bracket mt-0.5 text-[9px]"></i>
+												<span>Luar unit kerja · {{ $f->user->originLabel() }}</span>
+											</span>
+										@endif
 									</span>
 								</{{ $followerTag }}>
 							</li>
@@ -370,8 +385,9 @@
 			@endif
 		</div>
 
-		{{-- Kolom Kanan: Timeline & Aksi --}}
-		<div class="min-w-0 space-y-5">
+		{{-- Kolom Kanan: Timeline & Aksi. Direntangkan setinggi baris grid (lg:self-stretch) agar kartu
+		     Status TTE di bawahnya bisa menempel saat kolom kiri yang lebih panjang digulir. --}}
+		<div class="min-w-0 space-y-5 lg:self-stretch">
 
 			{{-- Timeline Persetujuan --}}
 			<section class="{{ $card }}">
@@ -654,7 +670,25 @@
 			@endphp
 
 			@if ($showSppdStatus || $showSptStatus)
-				<section class="{{ $card }}">
+				{{-- Menempel di bawah header saat halaman digulir, hanya di layar lebar (dua kolom); di HP kolomnya
+				     bertumpuk sehingga tidak perlu menempel. Jarak atas mengikuti tinggi header sebenarnya: header
+				     ikut memuat spanduk "password bawaan" (bisa terlipat), jadi diukur, bukan angka tetap. --}}
+				<section class="{{ $card }} lg:sticky"
+					x-data="{
+						top: 80,
+						observer: null,
+						init() {
+							const header = document.querySelector('header');
+							const fit = () => { this.top = (header?.offsetHeight ?? 64) + 16; };
+							fit();
+							if (header && window.ResizeObserver) {
+								this.observer = new ResizeObserver(fit);
+								this.observer.observe(header);
+							}
+						},
+						destroy() { this.observer?.disconnect(); },
+					}"
+					:style="`top: ${top}px`">
 					<h2 class="{{ $cardTitle }}">
 						<i class="fa-solid fa-file-shield text-xs text-primary-100"></i> Status TTE Dokumen
 						<span class="ml-auto font-mono text-xs font-medium text-primary-100">{{ $tteSignedCount }}/{{ count($tteRows) }} selesai</span>
@@ -677,13 +711,13 @@
 		icon="fa-solid fa-folder-open text-primary-600" :closeable="false">
 		<div class="space-y-2">
 			@if ($sptIsApproved)
-				<a href="{{ \Illuminate\Support\Facades\Storage::url($sptSig->signed_file_path) }}" target="_blank"
+				<a href="{{ \Illuminate\Support\Facades\Storage::url($sptSig->signed_file_path) }}" target="_blank" data-pdf data-caption="SPT bertanda tangan elektronik"
 					class="flex items-center gap-2 rounded border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm font-medium text-emerald-700 transition hover:bg-emerald-100">
 					<i class="fa-solid fa-file-pdf"></i>
 					<span>SPT <x-sppd.tte-chip :testing="$sptSig->isSimulated()" /></span>
 				</a>
 			@else
-				<a href="{{ route('sppd.stream.spt', $sppd) }}" target="_blank"
+				<a href="{{ route('sppd.stream.spt', $sppd) }}" target="_blank" data-pdf data-caption="SPT"
 					class="flex items-center gap-2 rounded border border-primary-200 bg-primary-50 px-3 py-2 text-sm font-medium text-primary-700 transition hover:bg-primary-100">
 					<i class="fa-solid fa-file-pdf"></i><span>SPT</span>
 				</a>
@@ -696,7 +730,7 @@
 				    ->first();
 			@endphp
 			@if ($sppdPelaksanaSig && $sppdPelaksanaSig->signed_file_path)
-				<a href="{{ \Illuminate\Support\Facades\Storage::url($sppdPelaksanaSig->signed_file_path) }}" target="_blank"
+				<a href="{{ \Illuminate\Support\Facades\Storage::url($sppdPelaksanaSig->signed_file_path) }}" target="_blank" data-pdf data-caption="SPPD {{ $sppd->pelaksana()->name }} (bertanda tangan elektronik)"
 					class="flex items-center gap-2 rounded border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm font-medium text-emerald-700 transition hover:bg-emerald-100">
 					<i class="fa-solid fa-file-lines"></i>
 					<span>SPPD Pelaksana <x-sppd.tte-chip :testing="$sppdPelaksanaSig->isSimulated()" /></span>
@@ -704,7 +738,7 @@
 			@else
 				<a
 					href="{{ route('sppd.stream.sppd', ['sppd' => $sppd, 'user_id' => \Vinkla\Hashids\Facades\Hashids::encode($sppd->user_id)]) }}"
-					target="_blank"
+					target="_blank" data-pdf data-caption="SPPD {{ $sppd->pelaksana()->name }}"
 					class="flex items-center gap-2 rounded border border-slate-200 bg-slate-50 px-3 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-100">
 					<i class="fa-solid fa-file-lines"></i><span>SPPD Pelaksana</span>
 				</a>
@@ -724,7 +758,7 @@
 								    ->first();
 							@endphp
 							@if ($sppdFollowerSig && $sppdFollowerSig->signed_file_path)
-								<a href="{{ \Illuminate\Support\Facades\Storage::url($sppdFollowerSig->signed_file_path) }}" target="_blank"
+								<a href="{{ \Illuminate\Support\Facades\Storage::url($sppdFollowerSig->signed_file_path) }}" target="_blank" data-pdf data-caption="SPPD {{ $follower->person()->name }} (bertanda tangan elektronik)"
 									class="flex items-center gap-2 rounded border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm font-medium text-emerald-700 transition hover:bg-emerald-100">
 									<i class="fa-solid fa-user-group"></i>
 									<span>SPPD {{ $follower->person()->name }} <x-sppd.tte-chip :testing="$sppdFollowerSig->isSimulated()" /></span>
@@ -732,7 +766,7 @@
 							@else
 								<a
 									href="{{ route('sppd.stream.sppd', ['sppd' => $sppd, 'user_id' => \Vinkla\Hashids\Facades\Hashids::encode($follower->user_id)]) }}"
-									target="_blank"
+									target="_blank" data-pdf data-caption="SPPD {{ $follower->person()->name }}"
 									class="flex items-center gap-2 rounded border border-slate-200 bg-slate-50 px-3 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-100">
 									<i class="fa-solid fa-user-group"></i><span>SPPD {{ $follower->person()->name }}</span>
 								</a>
@@ -754,6 +788,7 @@
 						</x-ui.gallery-link>
 					@else
 						<a href="{{ \Illuminate\Support\Facades\Storage::url($sppd->attachment) }}" target="_blank"
+							@if ($sppd->attachmentIsPdf()) data-pdf data-caption="{{ basename($sppd->attachment) }}" @endif
 							class="flex items-center gap-2 rounded border border-amber-200 bg-amber-50 px-3 py-2 text-sm font-medium text-amber-700 transition hover:bg-amber-100">
 							<i class="fa-solid fa-paperclip"></i>
 							<span>Dokumen Pendukung (Lampiran)</span>

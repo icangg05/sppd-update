@@ -8,6 +8,8 @@
     // Mengikuti varian x-ui.button: primary untuk dokumen akhir/utama; secondary untuk dokumen
     // sementara (mis. kuitansi panjar) agar dua tombol cetak berdampingan mudah dibedakan.
     'tone' => 'primary',
+    // Judul dokumen di penampil PDF (x-ui.pdf-viewer); kosong = teks tombol.
+    'caption' => null,
 ])
 
 @php
@@ -18,7 +20,8 @@
     $base = 'inline-flex items-center justify-center whitespace-nowrap rounded font-semibold shadow-2xs transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-1 ' . $sizeClass;
 @endphp
 
-{{-- Tombol cetak dokumen PDF (tab baru), satu gaya di semua halaman dokumen SPPD.
+{{-- Tombol cetak dokumen PDF, satu gaya di semua halaman dokumen SPPD. Dibuka di penampil PDF
+     (modal x-ui.pdf-viewer, dengan tombol Buka di tab baru); di HP tetap membuka dokumennya langsung.
      Atribut tambahan (mis. x-bind:href berisi tanggal cetak) diteruskan ke <a>. --}}
 @if ($disabled)
     <span role="link" aria-disabled="true" title="{{ $reason }}" @if ($reason) aria-label="{{ trim($slot) }}: {{ $reason }}" @endif
@@ -26,7 +29,7 @@
         <i class="fa-solid fa-lock text-[10px]"></i> {{ $slot }}
     </span>
 @else
-    <a target="_blank" rel="noopener"
+    <a target="_blank" rel="noopener" data-pdf @if ($caption) data-caption="{{ $caption }}" @endif
         {{ $attributes->merge(['class' => $base . ' ' . $toneClass]) }}>
         <i class="fa-solid {{ $icon }} text-[10px]"></i> {{ $slot }}
     </a>

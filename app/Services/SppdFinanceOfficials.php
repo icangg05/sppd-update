@@ -16,6 +16,10 @@ use Illuminate\Support\Collection;
  * biaya memakai catatan SPPD, sehingga pergantian pilihan tidak mengubah SPPD yang sudah ada.
  *
  * Kandidat: pegawai aktif di seluruh struktur instansi pelaksana (Department::instansiTreeIds).
+ *
+ * Pelaksana luar OPD (SPPD milik unit lain, lihat SppdRequest::applicant) datang sebagai HostedUser:
+ * kandidatnya dari instansi unit pemilik, dan pilihannya diingat per pegawai per unit pemilik
+ * (CrossOpdAssignment, lewat HostedUser::update), bukan di users.pptk_id dst.
  * Bendahara hanya pegawai yang jabatannya diawali "Bendahara"; label tercetaknya = nama jabatan itu.
  * Label KPA bawaan "Kuasa Pengguna Anggaran" dan bisa diedit.
  */
@@ -203,8 +207,8 @@ class SppdFinanceOfficials
       'bendahara' => ['bendahara_id' => $official?->id, 'bendahara_label' => $official ? $this->bendaharaLabel($official) : null],
     });
 
-    if ($sppd->user) {
-      $this->remember($sppd->user, $role, $official, $label);
+    if ($applicant = $sppd->applicant()) {
+      $this->remember($applicant, $role, $official, $label);
     }
   }
 

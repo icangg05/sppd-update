@@ -15,19 +15,11 @@ class SppdCalendar extends Component
     {
         $baseQuery = SppdRequest::query();
 
-        // Filter by department hierarchy
+        // Filter by department hierarchy: SPPD milik unit dalam lingkup (termasuk pelaksana luar unit kerja/OPD).
         if (! Auth::user()->hasRole('super_admin')) {
             $dept = Auth::user()->department;
-            if ($dept) {
-                $allowedIds = $dept->getScopedRelatedIds();
-                $baseQuery->whereHas('user', function ($q) use ($allowedIds) {
-                    $q->whereIn('department_id', $allowedIds);
-                });
-            } else {
-                $baseQuery->whereHas('user', function ($q) {
-                    $q->where('department_id', Auth::user()->department_id);
-                });
-            }
+            $baseQuery->whereHas('user')
+                ->whereIn('sppd_requests.department_id', $dept ? $dept->getScopedRelatedIds() : [Auth::user()->department_id]);
         }
 
         // Only show approved and completed

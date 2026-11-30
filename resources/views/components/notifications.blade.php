@@ -105,7 +105,7 @@
                 <p class="mt-1 text-xs leading-relaxed text-slate-600">{{ $item['description'] }}</p>
 
                 @if (!empty($item['guide']))
-                  <a href="{{ route($item['guide']) }}" wire:navigate @click="closeForNav()"
+                  <a href="{{ route($item['guide']) }}" wire:navigate @click="close()"
                     class="mt-2.5 inline-flex items-center gap-1.5 rounded px-3 py-1.5 text-xs font-semibold text-white shadow-sm transition {{ $fc['btn'] }}">
                     <i class="fa-solid fa-book-open text-[11px]"></i> {{ $item['guide_label'] ?? 'Buka Panduan' }}
                   </a>
@@ -156,16 +156,6 @@
           count: count,
           unread: unread, // status awal per-user dari server
           seenUrl: seenUrl,
-          _pushed: false, // menandai entri history yang kita sisipkan (mobile)
-          init() {
-            // Tombol Kembali (mobile) menutup panel, bukan pindah halaman.
-            window.addEventListener('popstate', () => {
-              if (this.open) {
-                this._pushed = false; // entri sudah dikonsumsi oleh aksi back
-                this.open = false;
-              }
-            });
-          },
           isMobile() {
             return window.matchMedia('(max-width: 639px)').matches;
           },
@@ -175,25 +165,15 @@
           openPanel() {
             this.open = true;
             this.markSeen();
-            // Sisipkan entri history di mobile agar Kembali menutup panel.
-            if (this.isMobile()) {
-              history.pushState({ notif: true }, '');
-              this._pushed = true;
-            }
+            // Di mobile (layar penuh) tombol Kembali menutup panel, bukan pindah halaman
+            // (lihat overlayHistory di resources/js/app.js). Tautan panduan di dalamnya
+            // membuang entri panel dulu sebelum pindah halaman.
+            if (this.isMobile()) window.overlayHistory?.open('notifications', { close: () => this.close() });
           },
           close() {
             if (!this.open) return;
             this.open = false;
-            if (this._pushed) {
-              this._pushed = false;
-              history.back(); // buang entri yang kita sisipkan
-            }
-          },
-          closeForNav() {
-            // Menutup lalu berpindah halaman (link panduan): serahkan history
-            // ke navigasi SPA, jangan panggil history.back().
-            this.open = false;
-            this._pushed = false;
+            window.overlayHistory?.release('notifications');
           },
           markSeen() {
             if (!this.unread) return;

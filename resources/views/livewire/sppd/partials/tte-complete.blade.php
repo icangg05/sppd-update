@@ -14,10 +14,13 @@
 			this.alive = true;
 			this.open = true;
 			document.body.style.overflow = 'hidden';
+			// Tombol Kembali menutup animasi (lihat overlayHistory di resources/js/app.js).
+			window.overlayHistory?.open('tte-done', { close: () => this.close() });
 			setTimeout(() => document.getElementById('tte-done-button')?.focus({ preventScroll: true }), 1400);
 		},
 		close() {
 			this.open = false;
+			window.overlayHistory?.release('tte-done');
 			document.body.style.overflow = (window.__modalOpenCount || 0) > 0 ? 'hidden' : '';
 			// Konten dilepas setelah transisi keluar agar animasinya diputar ulang saat muncul lagi.
 			setTimeout(() => { if (! this.open) this.alive = false; }, 250);

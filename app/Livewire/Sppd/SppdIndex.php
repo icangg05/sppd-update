@@ -302,8 +302,8 @@ class SppdIndex extends Component
       return [];
     }
 
-    // Unit kerja pelaksana SPPD (pegawai terhapus tidak dihitung, sama dengan whereHas('user') daftar).
-    $withTrips = User::query()->whereIn('id', SppdRequest::query()->select('user_id'))
+    // Unit kerja pemilik SPPD (pegawai terhapus tidak dihitung, sama dengan whereHas('user') daftar).
+    $withTrips = SppdRequest::query()->whereHas('user')
       ->distinct()->pluck('department_id')->filter()
       ->mapWithKeys(fn ($id) => [(int) $id => true]);
     $selected = ctype_digit($this->instansi) ? (int) $this->instansi : null;
@@ -397,7 +397,7 @@ class SppdIndex extends Component
 
   /**
    * SPPD boleh dihapus (apa pun statusnya): Super Admin semua, pemegang permission
-   * sppd.delete hanya SPPD pegawai dalam lingkup unit kerjanya.
+   * sppd.delete hanya SPPD milik unit dalam lingkup unit kerjanya.
    */
   private function canDelete(SppdRequest $sppd): bool
   {
@@ -411,7 +411,7 @@ class SppdIndex extends Component
 
     $allowedIds = $user->department ? $user->department->getScopedRelatedIds() : collect([$user->department_id]);
 
-    return $allowedIds->contains($sppd->user?->department_id);
+    return $allowedIds->contains($sppd->department_id);
   }
 
   /** Buka modal konfirmasi sebelum menghapus SPPD. */
@@ -461,7 +461,7 @@ class SppdIndex extends Component
 
   public function render()
   {
-    $query = SppdRequest::with(['user.department', 'category', 'budget.department', 'report', 'actualExpenses', 'costDetails']);
+    $query = SppdRequest::with(['user.department.parent.parent.parent', 'department', 'category', 'budget.department', 'report', 'actualExpenses', 'costDetails']);
     $this->authorizeApprovalMode();
     $isApprovalMode = $this->isApprovalMode();
 
@@ -470,19 +470,12 @@ class SppdIndex extends Component
         ->pluck('sppd_request_id');
       $query->whereIn('id', $pendingSppdIds);
     } else {
-      // Batasi data hanya untuk department user (beserta sub-department) — selain super admin.
+      // Batasi data hanya untuk SPPD milik department user (beserta sub-department) — selain super
+      // admin. Pemilik = unit pelaksana, atau unit pembuat untuk pelaksana dari luar unit kerja/OPD.
+      $query->whereHas('user');
       if (! Auth::user()->hasRole('super_admin')) {
         $dept = Auth::user()->department;
-        if ($dept) {
-          $allowedIds = $dept->getScopedRelatedIds();
-          $query->whereHas('user', function ($q) use ($allowedIds) {
-            $q->whereIn('department_id', $allowedIds);
-          });
-        } else {
-          $query->whereHas('user', function ($q) {
-            $q->where('department_id', Auth::user()->department_id);
-          });
-        }
+        $query->whereIn('sppd_requests.department_id', $dept ? $dept->getScopedRelatedIds() : [Auth::user()->department_id]);
       }
 
       if ($this->status !== '') {
@@ -496,7 +489,7 @@ class SppdIndex extends Component
       // Unit kerja di luar lingkup tetap kosong, karena query dasarnya sudah dibatasi zona data.
       if (ctype_digit($this->instansi)) {
         $instansiIds = $this->instansiFilterIds((int) $this->instansi);
-        $query->whereHas('user', fn ($q) => $q->whereIn('department_id', $instansiIds));
+        $query->whereIn('sppd_requests.department_id', $instansiIds);
       }
 
       // Realisasi & laporan hanya berlaku untuk perjalanan yang sudah disetujui dan sudah

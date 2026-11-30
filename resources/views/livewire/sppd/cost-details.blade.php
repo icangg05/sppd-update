@@ -123,7 +123,7 @@
                                     @elseif (!$printReady)
                                         <x-sppd.print-link disabled reason="Pilih PPTK, KPA, dan bendahara di Portal Dokumen terlebih dahulu">Cetak</x-sppd.print-link>
                                     @else
-                                        <x-sppd.print-link
+                                        <x-sppd.print-link :caption="'Rincian Biaya · ' . $person['name']"
                                             x-bind:href="'{{ route('sppd.stream.rincian-biaya', ['sppd' => $sppd, 'user_id' => $person['id']]) }}' + '&date=' + printDate">
                                             Cetak
                                         </x-sppd.print-link>

@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 
@@ -16,6 +17,9 @@ class TurnstileService
 {
   private const VERIFY_URL = 'https://challenges.cloudflare.com/turnstile/v0/siteverify';
 
+  /** Skrip widget (render eksplisit); dipakai halaman login, termasuk saat dimuat ulang karena gagal. */
+  public const SCRIPT_URL = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+
   /**
    * Kunci uji resmi Cloudflare yang selalu lolos (site key terlihat/tak terlihat + secret).
    * Dengan pasangan ini Turnstile hanya pura-pura, jadi widget disimulasikan di browser.
@@ -26,6 +30,16 @@ class TurnstileService
 
   /** Token yang dihasilkan widget dengan site key uji (sama seperti keluaran Cloudflare). */
   public const DUMMY_TOKEN = 'XXXX.DUMMY.TOKEN.XXXX';
+
+  /** Alasan verify() terakhir gagal: token ditolak, atau Cloudflare tidak bisa dihubungi (gangguan jaringan). */
+  public const FAILURE_REJECTED = 'rejected';
+
+  public const FAILURE_UNREACHABLE = 'unreachable';
+
+  /** Jeda sebelum mencoba ulang siteverify (ms): gangguan jaringan sesaat tidak langsung menolak login. */
+  private const RETRY_DELAYS_MS = [300, 1000];
+
+  public ?string $failure = null;
 
   /** Site key untuk widget, atau null bila Turnstile tidak aktif. */
   public function siteKey(): ?string
@@ -56,26 +70,40 @@ class TurnstileService
    * `remoteip` sengaja tidak dikirim: opsional, dan di balik proxy IP yang
    * terbaca bisa keliru sehingga token sah malah ditolak.
    *
-   * Cloudflare tidak terjangkau dianggap tidak lolos: login ditolak, bukan dilewatkan.
+   * Cloudflare tidak terjangkau dianggap tidak lolos: login ditolak, bukan dilewatkan. Gangguan sesaat
+   * (koneksi putus, server Cloudflare 5xx) dicoba ulang dua kali dulu; bila tetap gagal, $failure =
+   * FAILURE_UNREACHABLE agar pengguna tahu masalahnya jaringan, bukan centangnya.
    */
   public function verify(string $token): bool
   {
+    $this->failure = null;
+
     if ($token === '') {
+      $this->failure = self::FAILURE_REJECTED;
+
       return false;
     }
 
     // Secret uji pasti menerima token dummy; tak perlu bolak-balik ke Cloudflare.
     if ($this->simulated()) {
-      return $token === self::DUMMY_TOKEN;
+      $this->failure = $token === self::DUMMY_TOKEN ? null : self::FAILURE_REJECTED;
+
+      return $this->failure === null;
     }
 
     try {
-      $response = Http::asForm()->timeout(5)->post(self::VERIFY_URL, [
-        'secret' => config('services.turnstile.secret_key'),
-        'response' => $token,
-      ]);
+      $response = Http::asForm()
+        ->connectTimeout(5)
+        ->timeout(10)
+        ->retry(self::RETRY_DELAYS_MS, when: fn ($e) => $e instanceof ConnectionException
+          || ($e instanceof RequestException && $e->response->serverError()), throw: false)
+        ->post(self::VERIFY_URL, [
+          'secret' => config('services.turnstile.secret_key'),
+          'response' => $token,
+        ]);
     } catch (ConnectionException $e) {
       Log::warning('TurnstileService: Cloudflare tidak dapat dihubungi.', ['error' => $e->getMessage()]);
+      $this->failure = self::FAILURE_UNREACHABLE;
 
       return false;
     }
@@ -84,7 +112,12 @@ class TurnstileService
       return true;
     }
 
-    Log::warning('TurnstileService: Token ditolak.', ['errors' => $response->json('error-codes')]);
+    $errors = (array) $response->json('error-codes', []);
+    // Server Cloudflare bermasalah (5xx, atau internal-error yang menurut Cloudflare boleh dicoba lagi).
+    $this->failure = $response->serverError() || in_array('internal-error', $errors, true)
+      ? self::FAILURE_UNREACHABLE
+      : self::FAILURE_REJECTED;
+    Log::warning('TurnstileService: Token ditolak.', ['status' => $response->status(), 'errors' => $errors]);
 
     return false;
   }

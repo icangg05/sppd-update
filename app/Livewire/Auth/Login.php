@@ -157,7 +157,9 @@ class Login extends Component
     }
 
     $this->dispatch('turnstile-reset');
-    $this->toastError('Verifikasi keamanan gagal atau kedaluwarsa. Centang ulang, lalu coba lagi.');
+    $this->toastError($turnstile->failure === TurnstileService::FAILURE_UNREACHABLE
+      ? 'Server belum bisa menghubungi Cloudflare untuk memeriksa verifikasi (gangguan jaringan). Centang ulang, lalu coba lagi beberapa saat.'
+      : 'Verifikasi keamanan gagal atau kedaluwarsa. Centang ulang, lalu coba lagi.');
 
     return false;
   }

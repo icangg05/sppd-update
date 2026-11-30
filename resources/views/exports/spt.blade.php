@@ -139,9 +139,9 @@
 			@else
 				<div style="font-size: 14pt; font-weight: bold;">PEMERINTAH KOTA KENDARI</div>
 				<div style="font-size: 16pt; font-weight: bold; text-transform: uppercase;">
-					{{ $sppd->user->department?->getRootDepartment()?->name }}
+					{{ $sppd->ownerDepartment()?->getRootDepartment()?->name }}
 				</div>
-				<div style="font-size: 10pt;">{{ $sppd->user->department?->getRootDepartment()?->address ?? '' }}</div>
+				<div style="font-size: 10pt;">{{ $sppd->ownerDepartment()?->getRootDepartment()?->address ?? '' }}</div>
 			@endif
 		@endif
 	</div>
@@ -251,11 +251,11 @@
 			<tr>
 				<td></td>
 				<td class="signature-wrap">
-					@if ($sppd->user->department?->getRootDepartment()?->type !== \App\Enums\DepartmentType::DPRD)
+					@if ($sppd->ownerDepartment()?->getRootDepartment()?->type !== \App\Enums\DepartmentType::DPRD)
 						<div>Ditetapkan di Kendari</div>
 					@endif
 					<div>
-						{{ $sppd->user->department?->getRootDepartment()?->type !== \App\Enums\DepartmentType::DPRD ? 'Pada Tanggal :' : 'Kendari,' }}
+						{{ $sppd->ownerDepartment()?->getRootDepartment()?->type !== \App\Enums\DepartmentType::DPRD ? 'Pada Tanggal :' : 'Kendari,' }}
 						{{ $sppd->spt_date->translatedFormat('d F Y') }}
 					</div>
 					<div style="margin-top: 10px; text-transform: uppercase;">
@@ -290,7 +290,7 @@
 		</table>
 
 		@php
-			$isDprdDepartment = $sppd->user->department?->getRootDepartment()?->type === \App\Enums\DepartmentType::DPRD;
+			$isDprdDepartment = $sppd->ownerDepartment()?->getRootDepartment()?->type === \App\Enums\DepartmentType::DPRD;
 			$isAnggotaDprd = $sppd->user->hasRole(['anggota_dprd', 'pimpinan_dprd']);
 		@endphp
 		@if (!($isDprdDepartment && $isAnggotaDprd))

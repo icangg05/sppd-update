@@ -11,7 +11,7 @@ Pakai komponen di bawah, bukan `<button>`, `<input>`, `<select>`, `<textarea>`, 
 - `<x-ui.button>`: `variant` primary (default) | secondary (Reset/Batal/Kembali: border slate + bg putih) | success | warning | danger | ghost | danger-ghost (hapus/reset sekunder) | dark (Filter/Cari) | violet. `type` default `button`. `href` → link `wire:navigate`; URL dengan lebih dari satu query param wajib `:href="route(...)"`. Slot `icon`. Disabled: satu komponen dengan `:disabled="..."`, bukan dua tombol lewat `@if/@else`.
 - `<x-ui.badge>`: `status` (draft, in_progress, approved, rejected, completed, pending, revision, signed, verified, returned) atau `bg` + `text` (kelas Tailwind).
 - `<x-ui.alert>`: `variant` danger (default, memblokir) | warning (sementara) | info | success; `title` = kalimat masalahnya, bukan "PERINGATAN"; `icon` fa-*; slot `actions`. Teks tebal: `<strong class="font-semibold">` tanpa warna.
-- `<x-ui.modal>`: `show` (ekspresi Alpine), `title`, `description`, `icon`, `maxWidth` (default `max-w-md`), `closeable` (default true).
+- `<x-ui.modal>`: `show` (ekspresi Alpine), `title`, `description`, `icon`, `maxWidth` (default `max-w-md`), `closeable` (default true), `backCloses` (default true: tombol Kembali browser/HP menutup modal, termasuk yang `closeable=false`; isi `:back-closes="false"` hanya untuk modal proses yang tak boleh ditinggalkan).
 
 ## Form — `resources/views/components/form/`
 Semua sudah menangani label, `required`, `hint`, `@error`, dan `old()`. Prop umum: `name`, `label`, `id`, `required`, `hint`, `class`, `wrapperClass`. Di Livewire pakai `wire:model="prop"` tanpa `name`.

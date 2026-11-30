@@ -77,7 +77,8 @@ class LogIndex extends Component
 
     $userIds   = User::whereIn('department_id', $deptIds)->pluck('id')->all();
     $budgetIds = Budget::whereIn('department_id', $deptIds)->pluck('id')->all();
-    $sppdIds   = SppdRequest::whereIn('user_id', $userIds ?: [0])->pluck('id')->all();
+    // SPPD milik unit dalam lingkup (termasuk pelaksana dari luar unit kerja/OPD).
+    $sppdIds   = SppdRequest::whereIn('department_id', $deptIds ?: [0])->pluck('id')->all();
 
     return $this->deptScopeCache = compact('deptIds', 'userIds', 'budgetIds', 'sppdIds');
   }

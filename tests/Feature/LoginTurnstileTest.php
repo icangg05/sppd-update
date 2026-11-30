@@ -8,6 +8,7 @@ use App\Services\TurnstileService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Sleep;
 use Livewire\Livewire;
 use Tests\TestCase;
 
@@ -29,6 +30,8 @@ class LoginTurnstileTest extends TestCase
         ]);
 
         $this->user = User::factory()->create(['username' => 'pegawai']);
+        // Jeda percobaan ulang siteverify tidak perlu benar-benar ditunggu.
+        Sleep::fake();
     }
 
     private function fakeCloudflare(bool $success): void
@@ -97,18 +100,57 @@ class LoginTurnstileTest extends TestCase
     {
         Http::fake(fn () => throw new ConnectionException('timeout'));
 
-        $this->attemptLogin('token-sah')->assertNoRedirect();
+        $this->attemptLogin('token-sah')
+            ->assertNoRedirect()
+            ->assertDispatched('toast', fn ($name, $params) => str_contains($params['message'], 'gangguan jaringan'));
 
         $this->assertGuest();
+    }
+
+    public function test_gangguan_sesaat_ke_cloudflare_dicoba_ulang(): void
+    {
+        $calls = 0;
+        Http::fake(function () use (&$calls) {
+            if (++$calls === 1) {
+                throw new ConnectionException('Connection timed out');
+            }
+
+            return Http::response(['success' => true]);
+        });
+
+        $this->attemptLogin('token-sah')->assertRedirect();
+
+        $this->assertAuthenticatedAs($this->user);
+        $this->assertSame(2, $calls);
+    }
+
+    public function test_cloudflare_bermasalah_diberi_pesan_gangguan_jaringan(): void
+    {
+        // Server Cloudflare 5xx terus-menerus: dicoba tiga kali, lalu pesannya menyebut gangguan jaringan.
+        $calls = 0;
+        Http::fake(function () use (&$calls) {
+            $calls++;
+
+            return Http::response('Bad Gateway', 502);
+        });
+
+        $this->attemptLogin('token-sah')
+            ->assertNoRedirect()
+            ->assertDispatched('turnstile-reset')
+            ->assertDispatched('toast', fn ($name, $params) => str_contains($params['message'], 'gangguan jaringan'));
+        $this->assertGuest();
+        $this->assertSame(3, $calls);
     }
 
     public function test_token_ditolak_mereset_widget(): void
     {
         $this->fakeCloudflare(false);
 
+        // Token yang memang ditolak memakai pesan biasa, bukan pesan gangguan jaringan.
         $this->attemptLogin('token-palsu', 'salah')
             ->assertSet('turnstileToken', '')
-            ->assertDispatched('turnstile-reset');
+            ->assertDispatched('turnstile-reset')
+            ->assertDispatched('toast', fn ($name, $params) => str_contains($params['message'], 'gagal atau kedaluwarsa'));
     }
 
     public function test_salah_password_tidak_mereset_widget_dan_tidak_meminta_token_baru(): void

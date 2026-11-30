@@ -61,7 +61,7 @@
 					<i class="fa-solid fa-circle-info mr-1 text-slate-500"></i>
 					{{ $isSigned ? 'Yang dibuka adalah dokumen SPT yang sudah ditandatangani elektronik.' : 'Dokumen PDF siap cetak. Setelah TTE selesai, tombol ini membuka dokumen bertanda tangan.' }}
 				</p>
-				<x-sppd.print-link :href="$sptUrl" size="md">{{ $isSigned ? 'Buka SPT Bertanda Tangan' : 'Cetak SPT' }}</x-sppd.print-link>
+				<x-sppd.print-link :href="$sptUrl" size="md" :caption="$isSigned ? 'SPT bertanda tangan elektronik' : 'SPT'">{{ $isSigned ? 'Buka SPT Bertanda Tangan' : 'Cetak SPT' }}</x-sppd.print-link>
 			</div>
 		</x-sppd.panel>
 	</div>

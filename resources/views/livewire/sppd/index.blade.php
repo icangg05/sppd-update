@@ -209,6 +209,11 @@
 									{{ $sppd->budget?->department?->name ?? '-' }}
 								</p>
 							@endif
+							@if ($sppd->isOutsideOwner($sppd->user))
+								<span class="mt-1 inline-flex items-center gap-1 rounded bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold text-amber-700 ring-1 ring-inset ring-amber-600/20" title="Pelaksana dari luar unit kerja pemilik SPPD ({{ $sppd->department?->name }})">
+									<i class="fa-solid fa-arrow-right-to-bracket text-[9px]"></i> Pelaksana luar unit kerja
+								</span>
+							@endif
 						</td>
 
 						<td class="max-w-xs">
@@ -300,6 +305,11 @@
 								<p class="mt-0.5 text-[11px] font-medium text-primary-600">{{ $sppd->user->department?->name ?? '-' }}</p>
 							@else
 								<p class="mt-0.5 text-xs text-slate-500">{{ $sppd->budget?->department?->name ?? '-' }}</p>
+							@endif
+							@if ($sppd->isOutsideOwner($sppd->user))
+								<span class="mt-1 inline-flex items-center gap-1 rounded bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold text-amber-700 ring-1 ring-inset ring-amber-600/20" title="Pelaksana dari luar unit kerja pemilik SPPD ({{ $sppd->department?->name }})">
+									<i class="fa-solid fa-arrow-right-to-bracket text-[9px]"></i> Pelaksana luar unit kerja
+								</span>
 							@endif
 						</div>
 						<span class="shrink-0 rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">

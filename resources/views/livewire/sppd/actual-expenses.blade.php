@@ -105,7 +105,7 @@
                                     @elseif (! $hasPptk || ! $hasKpa)
                                         <x-sppd.print-link disabled reason="Pilih PPTK dan KPA di Portal Dokumen terlebih dahulu">Cetak</x-sppd.print-link>
                                     @else
-                                        <x-sppd.print-link
+                                        <x-sppd.print-link :caption="'Pengeluaran Riil · ' . $person['name']"
                                             x-bind:href="'{{ route('sppd.stream.pengeluaran-riil', ['sppd' => $sppd, 'user_id' => Hashids::encode($person['id'])]) }}' + '&date=' + printDate">
                                             Cetak
                                         </x-sppd.print-link>

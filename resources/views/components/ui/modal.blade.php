@@ -1,4 +1,8 @@
-@props(['show', 'title', 'description' => null, 'icon' => null, 'maxWidth' => 'max-w-md', 'closeable' => true])
+{{-- closeable: boleh ditutup lewat X / Esc / klik luar.
+     backCloses: tombol Kembali (browser/HP) menutup modal, termasuk yang closeable=false (setara
+     tombol Batal). false hanya untuk modal proses yang tidak boleh ditinggalkan: Kembali
+     menggoyang card dan tetap di halaman. --}}
+@props(['show', 'title', 'description' => null, 'icon' => null, 'maxWidth' => 'max-w-md', 'closeable' => true, 'backCloses' => true])
 
 @php
 	// Klik di luar card / Esc: tutup bila closeable; bila tidak, goyangkan card
@@ -10,29 +14,38 @@
 <div class="contents" x-data="{
 		shake: false,
 		uid: Math.random().toString(36).slice(2),
-		isTop() { return (window.__modalStack || []).at(-1) === this.uid; },
-		destroy() { window.__modalStack = (window.__modalStack || []).filter((id) => id !== this.uid); },
+		isTop() { return window.overlayHistory ? window.overlayHistory.top() === this.uid : true; },
+		destroy() { window.overlayHistory?.release(this.uid); },
 	}"
 	{{-- Kunci scroll body selama modal terbuka. Pakai counter global agar aman
 	     bila ada beberapa modal: body baru bisa discroll lagi setelah semua tutup.
-	     Tumpukan modal terbuka dicatat agar Esc hanya menutup modal paling atas
-	     (mis. form Tambah Jabatan di atas wizard pejabat). --}}
+	     Modal terbuka didaftarkan ke overlayHistory (resources/js/app.js): tombol Kembali
+	     menutup modal, bukan pindah halaman; tumpukannya juga dipakai agar Esc hanya menutup
+	     lapisan paling atas (mis. form Tambah Jabatan di atas wizard pejabat, galeri di atas modal). --}}
 	x-init="
 		const lock = (open) => {
 			window.__modalOpenCount = Math.max(0, (window.__modalOpenCount || 0) + (open ? 1 : -1));
 			document.body.style.overflow = window.__modalOpenCount > 0 ? 'hidden' : '';
-			window.__modalStack = (window.__modalStack || []).filter((id) => id !== uid);
-			if (open) window.__modalStack.push(uid);
 		};
+		const track = (open) => open
+			? window.overlayHistory?.open(uid, {
+				backCloses: {{ $backCloses ? 'true' : 'false' }},
+				close: () => { {{ $show }} = false; },
+				blocked: () => { shake = false; $nextTick(() => shake = true); },
+			})
+			: window.overlayHistory?.release(uid);
 		// Fokus ke elemen [data-autofocus] saat modal dibuka — hanya perangkat ber-mouse;
 		// di HP/tablet (pointer kasar) keyboard virtual tidak dimunculkan otomatis.
 		const autofocus = () => {
 			if (!window.matchMedia('(pointer: fine)').matches) return;
 			setTimeout(() => $refs.panel?.querySelector('[data-autofocus]')?.focus({ preventScroll: true }), 50);
 		};
-		if ({{ $show }}) lock(true);
+		// Halaman dipulihkan lewat Kembali/Maju: modal yang tercatat terbuka di snapshot tidak dibuka ulang.
+		if ({{ $show }}) {
+			if (window.overlayHistory?.restoring()) { {{ $show }} = false; } else { lock(true); track(true); }
+		}
 		// Dibuka lagi: isi modal mulai dari atas, bukan posisi gulir terakhir.
-		$watch('{{ $show }}', (open) => { lock(open); if (open) { $nextTick(() => $refs.body?.scrollTo(0, 0)); autofocus(); } });
+		$watch('{{ $show }}', (open) => { lock(open); track(open); if (open) { $nextTick(() => $refs.body?.scrollTo(0, 0)); autofocus(); } });
 	">
 	{{-- Teleport ke body agar z-index modal bersaing global, tidak terjebak di
 	     stacking context <main> (sidebar/header/card punya konteks sendiri). --}}

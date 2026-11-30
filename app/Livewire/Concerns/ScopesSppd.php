@@ -27,8 +27,8 @@ trait ScopesSppd
   }
 
   /**
-   * Query dasar SPPD sesuai lingkup: super_admin = semua,
-   * selain itu = pengaju yang berada dalam lingkup OPD user.
+   * Query dasar SPPD sesuai lingkup: super_admin = semua, selain itu = SPPD milik unit dalam
+   * lingkup OPD user (unit pelaksana, atau unit pembuat untuk pelaksana luar unit kerja/OPD).
    */
   protected function scopedSppd(User $user): Builder
   {
@@ -38,6 +38,6 @@ trait ScopesSppd
       return SppdRequest::query();
     }
 
-    return SppdRequest::whereHas('user', fn (Builder $q) => $q->whereIn('department_id', $ids));
+    return SppdRequest::whereHas('user')->whereIn('sppd_requests.department_id', $ids);
   }
 }

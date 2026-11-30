@@ -71,6 +71,15 @@
 					</h4>
 					<p class="font-bold text-slate-800 text-sm">{{ $pelaksana->name }}</p>
 					<p class="text-xs text-slate-500 font-mono mt-0.5">{{ $pelaksana->nip }}</p>
+					@if (isset($origins[$pelaksana->id]))
+						<p class="mt-1 text-xs text-slate-500">{{ $origins[$pelaksana->id] }}</p>
+					@endif
+					@if ($hostName)
+						<p class="mt-2 flex items-start gap-1.5 rounded border border-amber-200 bg-amber-50 px-2 py-1.5 text-xs leading-snug text-amber-800">
+							<i class="fa-solid fa-arrow-right-to-bracket mt-0.5 text-[10px]"></i>
+							<span>Pegawai dari luar unit kerja. Anggaran, kop surat, dan alur mengikuti <strong class="font-semibold">{{ $hostName }}</strong>.</span>
+						</p>
+					@endif
 				</div>
 				<div class="mt-4 pt-3 border-t border-primary-200/60">
 					<h4 class="text-xs font-bold uppercase tracking-wider text-primary-700 flex items-center gap-1.5">
@@ -507,9 +516,21 @@
 						</span>
 						<input type="text" wire:model.live.debounce.300ms="searchFollower"
 							class="w-full rounded border border-slate-300 bg-white py-1 pl-8 pr-2.5 text-xs text-slate-700 placeholder-slate-400 focus:border-primary-500 focus:outline-hidden"
-							placeholder="Cari nama pegawai...">
+							placeholder="{{ $externalTab ? 'Cari nama / NIP pegawai OPD lain...' : 'Cari nama / NIP pegawai...' }}">
 					</div>
 				</div>
+				@if ($canPickExternal)
+					{{-- Pengikut dari luar unit kerja/OPD ikut dibiayai anggaran unit pemilik SPPD ini. --}}
+					<div role="tablist" class="flex border-b border-slate-200 bg-white px-3">
+						@foreach (['unit' => [$internalTabLabel, 'fa-building-user'], 'luar' => ['Luar unit kerja / OPD', 'fa-arrow-right-to-bracket']] as $tabKey => [$tabLabel, $tabIcon])
+							<button type="button" role="tab" aria-selected="{{ $followerTab === $tabKey ? 'true' : 'false' }}"
+								wire:click="setFollowerTab('{{ $tabKey }}')"
+								class="-mb-px flex cursor-pointer items-center gap-1.5 whitespace-nowrap border-b-2 px-3 py-2 text-xs font-bold transition-colors {{ $followerTab === $tabKey ? 'border-primary-500 text-primary-700' : 'border-transparent text-slate-500 hover:border-slate-300 hover:text-slate-700' }}">
+								<i class="fa-solid {{ $tabIcon }} text-[11px]"></i> {{ $tabLabel }}
+							</button>
+						@endforeach
+					</div>
+				@endif
 
 				<div class="p-4 bg-slate-50/50 flex-1 overflow-y-auto max-h-56">
 					<div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
@@ -542,7 +563,7 @@
 										class="follower-cb rounded border-slate-300 text-primary-600 focus:ring-primary-500 mt-0.5"
 										@disabled($lockBusy)>
 									<div class="min-w-0 leading-tight">
-										<span class="block text-xs font-semibold text-slate-700 truncate follower-name" title="{{ $u->name }}">{{ $u->name }}</span>
+										<span class="block wrap-break-word text-xs font-semibold text-slate-700 follower-name">{{ $u->name }}</span>
 										@if ($u->nip)
 												<span class="block text-[10px] text-slate-500 font-mono mt-0.5">{{ $u->nip }}</span>
 											@endif
@@ -551,6 +572,9 @@
 											@endif
 											@if ($u->isTenagaMitra())
 												<span class="block text-[10px] font-semibold text-amber-700 mt-0.5">Tenaga Mitra</span>
+											@endif
+											@if (isset($origins[$u->id]))
+												<span class="block wrap-break-word text-[10px] text-slate-500 mt-0.5"><i class="fa-solid fa-arrow-right-to-bracket text-[9px]"></i> {{ $origins[$u->id] }}</span>
 											@endif
 										{{-- Hanya yang beririsan dengan tanggal perjalanan terpilih yang dikunci; SPPD lain di
 										     tanggal berbeda cuma keterangan, pegawainya tetap bisa ikut. --}}
@@ -569,7 +593,9 @@
 							@endif
 						@empty
 							<div class="col-span-full text-center py-8 text-xs font-medium text-slate-500 italic">
-								@if ($searchFollower === '')
+								@if ($needsSearch)
+									<i class="fa-solid fa-magnifying-glass text-base mb-1 block text-slate-300"></i> Ketik minimal {{ \App\Services\SppdParticipants::EXTERNAL_MIN_SEARCH }} huruf nama atau NIP pegawai {{ $outsideHint }}.
+								@elseif ($searchFollower === '')
 									<i class="fa-solid fa-user-slash text-base mb-1 block text-slate-300"></i> Belum ada pegawai di unit ini
 								@else
 									<i class="fa-solid fa-user-slash text-base mb-1 block text-slate-300"></i> Pegawai tidak ditemukan
@@ -578,6 +604,14 @@
 						@endforelse
 					</div>
 
+					@if ($needsSearch && $selectedFollowerUsers->isNotEmpty())
+						<p class="mt-2 text-center text-[10px] font-medium text-slate-400 italic">
+							<i class="fa-solid fa-circle-info"></i> Ketik minimal {{ \App\Services\SppdParticipants::EXTERNAL_MIN_SEARCH }} huruf untuk mencari pegawai {{ $outsideHint }}.
+						</p>
+					@endif
+					@error('followers')
+						<p class="mt-2 text-xs font-semibold text-rose-600">{{ $message }}</p>
+					@enderror
 					@if ($searchFollower === '' && $users->count() >= 100)
 						<p class="mt-2 text-center text-[10px] font-medium text-slate-400 italic">
 							<i class="fa-solid fa-circle-info"></i> Menampilkan 100 pegawai. Gunakan pencarian untuk menemukan lainnya.

@@ -3,6 +3,29 @@
 		remaining: @entangle('lockoutSeconds'),
 		timer: null,
 		captcha: @js($turnstileSiteKey ? 'idle' : 'verified'),
+		unintercept: null,
+		{{-- Permintaan login gagal di jaringan: ganti dialog/modal bawaan Livewire (berbahasa Inggris, atau
+		     halaman galat Cloudflare 52x di dalam modal) dengan pesan yang jelas. 419 = halaman login terlalu
+		     lama dibuka (sesi habis): dimuat ulang otomatis agar token keamanan & verifikasi baru. --}}
+		init() {
+			this.unintercept = window.Livewire?.interceptRequest(({ onError, onFailure }) => {
+				onError(({ response, preventDefault }) => {
+					if (response.aborted) return;
+					preventDefault();
+					if (response.status === 419) {
+						this.$dispatch('toast', { type: 'warning', title: 'Sesi halaman habis', message: 'Halaman login terlalu lama dibuka. Halaman dimuat ulang…' });
+						setTimeout(() => window.location.reload(), 1500);
+						return;
+					}
+					this.$dispatch('turnstile-reset');
+					this.$dispatch('toast', { type: 'error', title: 'Server tidak dapat dijangkau', message: `Gangguan jaringan atau server (kode ${response.status}). Centang verifikasi lagi, lalu coba beberapa saat lagi.` });
+				});
+				onFailure(() => {
+					this.$dispatch('toast', { type: 'error', title: 'Koneksi terputus', message: 'Periksa koneksi internet Anda, lalu tekan Login lagi.' });
+				});
+			});
+		},
+		destroy() { this.unintercept?.(); },
 		startTimer() {
 			if (this.timer) clearInterval(this.timer);
 			if (this.remaining <= 0) return;
@@ -106,13 +129,17 @@
 		{{-- Cloudflare Turnstile. Managed widget tidak bisa dipaksa menampilkan checkbox, jadi kotak centang
 		     ini yang memulai tantangan (execution: execute); widget Cloudflare hanya muncul bila meminta
 		     interaksi dan disembunyikan lagi setelah berhasil, karena Cloudflare tetap menampilkan "Berhasil!".
+		     Saat Cloudflare meminta interaksi, kotak centang ini disembunyikan: hanya centang asli Cloudflare
+		     yang tampil (sebelumnya keduanya tampil bersamaan, tampak seperti dua centang).
+		     Jaringan lambat: skrip Cloudflare ditunggu hingga 30 detik dan bisa dimuat ulang tanpa memuat ulang
+		     halaman; gangguan sesaat saat verifikasi dicoba ulang sekali secara diam-diam.
 		     wire:ignore menjaga iframe dan status centang dari morph Livewire.
 		     Lebar minimum widget normal 300px; kartu di layar HP lebih sempit, jadi pakai ukuran compact.
 		     Kunci uji "selalu lolos" (simulated): skrip Cloudflare tidak dimuat, centang langsung memberi token dummy. --}}
 		@if ($turnstileSiteKey)
 			@unless ($turnstileSimulated)
 				@assets
-					<script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" defer></script>
+					<script src="{{ \App\Services\TurnstileService::SCRIPT_URL }}" defer></script>
 				@endassets
 			@endunless
 
@@ -120,17 +147,30 @@
 				x-data="{
 					widgetId: null,
 					challenge: false,
+					loadFailed: false,
+					errors: 0,
 					simulated: @js($turnstileSimulated),
-					mount(tries = 0) {
+					mount() {
 						if (this.simulated) {
 							this.widgetId = 'simulasi';
 							return;
 						}
-						if (! window.turnstile) {
-							if (tries >= 100) { this.captcha = 'failed'; return; }
-							setTimeout(() => this.mount(tries + 1), 100);
+						this.loadFailed = false;
+						this.waitForScript(Date.now());
+					},
+					waitForScript(started) {
+						if (window.turnstile) return this.render();
+						if (Date.now() - started > 30000) {
+							this.loadFailed = true;
+							this.captcha = 'failed';
 							return;
 						}
+						setTimeout(() => this.waitForScript(started), 200);
+					},
+					render() {
+						// Satu widget saja per halaman: render ganda membuat dua kotak Cloudflare.
+						if (this.widgetId !== null) return;
+						this.$refs.widget.replaceChildren();
 						this.widgetId = turnstile.render(this.$refs.widget, {
 							sitekey: @js($turnstileSiteKey),
 							theme: 'dark',
@@ -145,9 +185,21 @@
 							'before-interactive-callback': () => { this.challenge = true; },
 							'expired-callback': () => this.reset(),
 							'timeout-callback': () => this.reset(),
-							'error-callback': () => { this.reset('failed'); return true; },
+							'error-callback': () => { this.failed(); return true; },
 						});
-						if (this.captcha === 'verifying') this.tick();
+						if (this.captcha === 'verifying') turnstile.execute(this.$refs.widget);
+					},
+					{{-- Skrip Cloudflare gagal dimuat (jaringan): pasang ulang skripnya lalu tunggu lagi. --}}
+					retryLoad() {
+						if (! window.turnstile) {
+							document.querySelectorAll('script[src^=\'https://challenges.cloudflare.com/turnstile/\']').forEach((el) => el.remove());
+							const script = document.createElement('script');
+							script.src = @js(\App\Services\TurnstileService::SCRIPT_URL);
+							script.async = true;
+							document.head.appendChild(script);
+						}
+						this.captcha = 'idle';
+						this.mount();
 					},
 					tick() {
 						this.captcha = 'verifying';
@@ -157,20 +209,42 @@
 						}
 						if (this.widgetId !== null) turnstile.execute(this.$refs.widget);
 					},
+					{{-- Gangguan sesaat (koneksi ke Cloudflare putus): coba sekali lagi sebelum dinyatakan gagal. --}}
+					failed() {
+						if (this.captcha === 'verifying' && this.errors < 1) {
+							this.errors++;
+							this.challenge = false;
+							turnstile.reset(this.widgetId);
+							setTimeout(() => { if (this.captcha === 'verifying') turnstile.execute(this.$refs.widget); }, 1200);
+							return;
+						}
+						this.reset('failed');
+					},
 					setToken(token) {
 						this.$wire.turnstileToken = token;
-						if (token) this.captcha = 'verified';
+						if (token) {
+							this.captcha = 'verified';
+							this.challenge = false;
+							this.errors = 0;
+						}
 					},
 					reset(state = 'idle') {
 						this.setToken('');
 						this.captcha = state;
 						this.challenge = false;
+						this.errors = 0;
 						if (this.widgetId !== null && ! this.simulated) turnstile.reset(this.widgetId);
+					},
+					{{-- Pindah halaman (wire:navigate): lepas widget agar tidak tertinggal di Cloudflare. --}}
+					destroy() {
+						if (this.widgetId !== null && ! this.simulated && window.turnstile) {
+							try { turnstile.remove(this.widgetId); } catch (e) {}
+						}
 					},
 				}"
 				x-init="mount()"
 				@turnstile-reset.window="reset()">
-				<label
+				<label x-show="! (challenge && captcha === 'verifying')"
 					class="flex items-center gap-3 rounded border border-sky-100/30 bg-sky-100/15 px-4 py-3 text-sm font-medium text-sky-50 backdrop-blur-md transition select-none short:py-2.5"
 					:class="captcha === 'idle' || (captcha === 'failed' && widgetId !== null) ? 'cursor-pointer hover:bg-sky-100/20' : 'cursor-default'">
 					<span class="relative inline-flex shrink-0">
@@ -183,15 +257,24 @@
 							<i class="fa-solid fa-check text-xs" x-show="captcha === 'verified'" x-cloak></i>
 						</span>
 					</span>
-					<span x-text="captcha === 'verified' ? 'Terverifikasi' : (captcha !== 'verifying' ? 'Saya bukan robot' : (challenge ? 'Selesaikan di bawah' : 'Memverifikasi…'))">Saya bukan robot</span>
+					<span x-text="captcha === 'verified' ? 'Terverifikasi' : (captcha === 'verifying' ? 'Memverifikasi…' : 'Saya bukan robot')">Saya bukan robot</span>
 					<span class="ml-auto inline-flex items-center gap-1.5 text-xs font-normal text-sky-100/80">
 						<i class="fa-brands fa-cloudflare"></i>
 						Cloudflare
 					</span>
 				</label>
-				<div x-ref="widget" x-show="captcha !== 'verified'" class="leading-[0]" :class="challenge && 'mt-2'"></div>
-				<p x-show="captcha === 'failed'" x-cloak class="mt-2 text-xs leading-5 text-rose-200" role="alert"
-					x-text="widgetId === null ? 'Verifikasi keamanan gagal dimuat. Periksa koneksi internet, lalu muat ulang halaman.' : 'Verifikasi keamanan gagal. Silakan centang lagi.'"></p>
+				{{-- Cloudflare meminta interaksi: hanya widget asli yang tampil, dengan petunjuk singkat. --}}
+				<p x-show="challenge && captcha === 'verifying'" x-cloak class="mb-2 flex items-center gap-1.5 text-xs text-sky-50/90">
+					<i class="fa-brands fa-cloudflare"></i> Cloudflare meminta verifikasi tambahan. Selesaikan di kotak berikut.
+				</p>
+				<div x-ref="widget" x-show="captcha !== 'verified'" class="leading-[0]"></div>
+				<div x-show="captcha === 'failed'" x-cloak class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs leading-5 text-rose-200" role="alert">
+					<span x-text="loadFailed ? 'Verifikasi keamanan Cloudflare gagal dimuat. Periksa koneksi internet Anda.' : 'Verifikasi keamanan gagal karena gangguan koneksi. Silakan centang lagi.'"></span>
+					<button type="button" x-show="loadFailed" @click="retryLoad()"
+						class="inline-flex items-center gap-1.5 rounded border border-rose-200/40 px-2 py-0.5 font-semibold text-rose-100 transition hover:bg-rose-200/10">
+						<i class="fa-solid fa-rotate-right text-[10px]"></i> Coba lagi
+					</button>
+				</div>
 			</div>
 		@endif
 
