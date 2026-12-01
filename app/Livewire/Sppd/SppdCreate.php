@@ -146,8 +146,7 @@ class SppdCreate extends Component
     // Pelaksana luar unit kerja ditempatkan di unit pembuat: alur & kop surat unit pembuat yang berlaku.
     $user = HostedUser::forOwner($user, $owner);
 
-    // SPPD aktif lain tidak menghalangi: bentrok tanggal baru dicek di Tahap 2 (lihat
-    // SppdRequest::clashingForUsers), karena SPT/SPPD perlu dibuat jauh hari.
+    // SPPD aktif lain tidak menghalangi, juga bila tanggalnya nanti beririsan: hanya keterangan.
 
     // 1. Workflow dipilih dari tipe instansi, peran pemohon, dan wilayah tujuan.
     $workflowService = app(SppdWorkflowService::class);
@@ -549,10 +548,9 @@ class SppdCreate extends Component
       }])->all()
       : [];
 
-    // SPPD aktif pelaksana (termasuk sebagai pengikut dan lewat akunnya di OPD lain) sebagai
-    // acuan memilih tanggal yang tidak bentrok di Tahap 2. Tidak perlu untuk Inspektorat
-    // karena SPPD-nya tidak dicek bentrok (Department::allowsClashingTrips).
-    $activeTrips = $selectedUser && ! ($owner ?? $selectedUser->department)?->allowsClashingTrips()
+    // SPPD aktif pelaksana (disetujui & belum lewat; termasuk sebagai pengikut dan lewat akunnya
+    // di OPD lain): hanya keterangan, tidak menghalangi pengajuan baru walau tanggalnya sama.
+    $activeTrips = $selectedUser
       ? SppdRequest::activeForUsers(collect([$selectedUser]))[$selectedUser->id] ?? collect()
       : collect();
 

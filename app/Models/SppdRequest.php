@@ -621,14 +621,15 @@ class SppdRequest extends Model
             ->first();
     }
 
-    /** SPPD yang masih berjalan: dalam proses, atau disetujui dan periodenya belum lewat. */
+    /**
+     * SPPD aktif: sudah disetujui dan tanggal kembalinya belum lewat (badge "Perjalanan
+     * Disetujui" di Daftar SPPD). Yang masih dalam proses belum dihitung, dan begitu tanggal
+     * kembali lewat perjalanannya dianggap selesai sehingga tidak tampil lagi.
+     */
     public function scopeActive(Builder $query): Builder
     {
-        return $query->where(fn ($q) => $q
-            ->where('status', SppdStatus::IN_PROGRESS)
-            ->orWhere(fn ($approved) => $approved
-                ->where('status', SppdStatus::APPROVED)
-                ->whereDate('end_date', '>=', today())));
+        return $query->where('status', SppdStatus::APPROVED)
+            ->whereDate('end_date', '>=', today());
     }
 
     /**
@@ -661,9 +662,10 @@ class SppdRequest extends Model
     }
 
     /**
-     * SPPD aktif tiap pegawai, urut tanggal berangkat. Pegawai boleh punya beberapa SPPD
-     * aktif selama tanggalnya tidak bentrok (lihat clashingForUsers); daftar ini hanya
-     * ditampilkan sebagai acuan saat memilih tanggal.
+     * SPPD aktif (lihat scopeActive) tiap pegawai, urut tanggal berangkat. Pegawai boleh punya
+     * beberapa SPPD aktif, juga yang tanggalnya beririsan (bentrok tanggal tidak ditolak di
+     * instansi mana pun); hanya ditampilkan sebagai keterangan: kotak info Tahap 1, daftar
+     * "SPPD lain" dan warna kalender di Tahap 2.
      *
      * @param  Collection<int, User>  $users
      * @return array<int, Collection<int, self>> pegawai tanpa SPPD aktif tidak ada di hasil.
@@ -674,21 +676,9 @@ class SppdRequest extends Model
     }
 
     /**
-     * Semua SPPD terjadwal tiap pegawai (lihat scopeScheduled), urut tanggal berangkat:
-     * tanggalnya dinonaktifkan di kalender agar tidak bisa dipilih.
-     *
-     * @param  Collection<int, User>  $users
-     * @return array<int, Collection<int, self>> pegawai tanpa SPPD tidak ada di hasil.
-     */
-    public static function scheduledForUsers(Collection $users, ?int $exceptId = null): array
-    {
-        return static::tripsOfUsers($users, static::scheduled(), $exceptId);
-    }
-
-    /**
-     * SPPD yang tanggalnya bentrok dengan perjalanan $start s/d $end, satu per pegawai
-     * (yang berangkat paling awal). Inilah syarat seseorang bisa menjadi pelaksana atau
-     * pengikut: SPT/SPPD boleh dibuat jauh hari karena persetujuan TTE memakan waktu.
+     * SPPD yang tanggalnya beririsan dengan perjalanan $start s/d $end, satu per pegawai
+     * (yang berangkat paling awal). Tidak dipakai untuk menolak pengajuan (bentrok tanggal
+     * dibolehkan di semua instansi); dipakai Isi Data Uji agar tanggalnya realistis.
      *
      * @param  Collection<int, User>  $users
      * @return array<int, self> pegawai yang bebas pada tanggal itu tidak ada di hasil.
@@ -775,23 +765,6 @@ class SppdRequest extends Model
             $start->isSameYear($end) => $start->translatedFormat("d {$month}") . ' – ' . $end->translatedFormat("d {$month} Y"),
             default => $start->translatedFormat("d {$month} Y") . ' – ' . $end->translatedFormat("d {$month} Y"),
         };
-    }
-
-    /** Tahap SPPD ini dalam kalimat, mis. "dalam proses persetujuan". */
-    public function statusPhrase(): string
-    {
-        return match ($this->status) {
-            SppdStatus::IN_PROGRESS => 'dalam proses persetujuan',
-            SppdStatus::APPROVED => 'sudah disetujui',
-            SppdStatus::COMPLETED => 'sudah selesai',
-            default => strtolower($this->status?->label() ?? ''),
-        };
-    }
-
-    /** Alasan pesertanya tidak bisa bepergian pada tanggal yang dipilih, disambung setelah nama pegawai. */
-    public function clashMessage(): string
-    {
-        return "sudah memiliki SPPD di {$this->instansiName()} pada {$this->periodLabel()} ({$this->statusPhrase()}) yang bentrok dengan tanggal perjalanan ini.";
     }
 
     /**

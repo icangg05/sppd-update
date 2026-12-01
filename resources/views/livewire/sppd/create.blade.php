@@ -389,18 +389,17 @@
 						</x-ui.alert>
 					@endif
 
-					{{-- SPPD aktif pelaksana tidak menghalangi pengajuan baru: hanya acuan agar tanggal
-					     perjalanan di Tahap 2 tidak bentrok (tidak tampil untuk Inspektorat). --}}
+					{{-- SPPD aktif pelaksana (disetujui & belum lewat) tidak menghalangi pengajuan baru,
+					     juga bila tanggalnya sama: hanya keterangan (semua instansi). --}}
 					@if ($activeTrips->isNotEmpty())
 						<x-ui.alert id="active-trips" class="mt-4.5" variant="info" icon="fa-calendar-days"
-							:title="$selectedUser->name . ' memiliki ' . $activeTrips->count() . ' SPPD aktif'">
-							<p>Pengajuan baru tetap bisa dibuat selama tanggalnya tidak bentrok dengan perjalanan berikut:</p>
-							<ul class="mt-1.5 space-y-1">
+							:title="$selectedUser->name . ' memiliki ' . $activeTrips->count() . ' SPPD disetujui'">
+							{{-- Semua sudah disetujui (judul), jadi badge status tidak diulang per baris. --}}
+							<ul class="space-y-0.5">
 								@foreach ($activeTrips as $trip)
 									<li class="flex flex-wrap items-baseline gap-x-1.5">
 										<span class="font-semibold tabular-nums">{{ $trip->periodLabel() }}</span>
 										<span>· {{ $trip->domain?->shortLabel() }} · {{ $trip->instansiName() }}</span>
-										<x-ui.badge :color="$trip->status->color()">{{ $trip->status->label() }}</x-ui.badge>
 									</li>
 								@endforeach
 							</ul>

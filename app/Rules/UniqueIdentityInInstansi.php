@@ -14,7 +14,7 @@ use Illuminate\Contracts\Validation\ValidationRule;
  * di dalam satu instansi yang sama — OPD induk beserta unit kerja di bawahnya
  * dihitung satu instansi, kecuali zona mandiri (Puskesmas, Kelurahan) yang
  * menjadi instansi tersendiri. Akun dengan NIP sama dianggap orang yang sama
- * saat mengecek bentrok tanggal perjalanan (lihat SppdRequest::clashingForUsers).
+ * saat mencari SPPD lain pegawai (lihat SppdRequest::tripsOfUsers).
  * NIK sengaja tidak memakai aturan ini (boleh sama di mana pun).
  */
 class UniqueIdentityInInstansi implements ValidationRule

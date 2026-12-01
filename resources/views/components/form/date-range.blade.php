@@ -14,9 +14,9 @@
     // Hari yang tidak bisa dipilih sebagai tanggal awal/akhir dan tidak ikut dihitung, sebagai
     // nomor hari (0 = Minggu ... 6 = Sabtu), mis. [0], [6], atau [6, 0]. Lihat SppdDomain::offDays.
     'offDays' => [],
-    // Rentang yang sudah terpakai: [['start' => Y-m-d, 'end' => Y-m-d, 'label' => ...], ...].
-    // Tanggalnya tidak bisa dipilih, dan rentang baru tidak bisa melompatinya.
-    'blocked' => [],
+    // Rentang yang ditandai (mis. SPPD lain): [['start' => Y-m-d, 'end' => Y-m-d, 'label' => ...], ...].
+    // Tanggalnya hanya diwarnai kuning sebagai keterangan dan tetap bisa dipilih.
+    'marked' => [],
 ])
 
 {{-- Satu field rentang tanggal: klik tanggal awal, lalu tanggal akhir di kalender.
@@ -37,7 +37,7 @@
             start: @if ($live) @entangle($start).live @else @entangle($start) @endif,
             end: @if ($live) @entangle($end).live @else @entangle($end) @endif,
             offDays: @js(array_values(array_map('intval', $offDays))),
-            blocked: @js(array_values($blocked)),
+            marked: @js(array_values($marked)),
             // Tanggal awal yang sudah diklik, menunggu klik tanggal akhir.
             draft: null,
             hover: null,
@@ -95,18 +95,17 @@
                 const sun = this.offDays.includes(0);
                 return sat && sun ? 'Hari Sabtu dan Minggu' : (sat ? 'Hari Sabtu' : 'Hari Minggu');
             },
-            blockOf(iso) {
-                return this.blocked.find((b) => iso >= b.start && iso <= b.end) ?? null;
+            // Semua rentang bertanda yang mencakup tanggal ini (bisa lebih dari satu).
+            marksOf(iso) {
+                return this.marked.filter((b) => iso >= b.start && iso <= b.end);
             },
-            // Saat memilih tanggal kembali: rentang berhenti sebelum tanggal terpakai berikutnya.
-            get limit() {
-                if (!this.draft) return null;
-                return this.blocked.map((b) => b.start).filter((s) => s > this.draft).sort()[0] ?? null;
+            // Teks hover (tooltip): satu blok per rentang, baris dipisah \n.
+            markTitle(iso) {
+                const list = this.marksOf(iso);
+                return list.length ? 'SPPD disetujui\n' + list.map((b) => b.label).join('\n\n') : null;
             },
             isOff(iso) {
-                return this.isOffDay(iso)
-                    || this.blockOf(iso) !== null
-                    || (this.limit !== null && iso >= this.limit);
+                return this.isOffDay(iso);
             },
             get months() {
                 const list = [];
@@ -156,26 +155,30 @@
             },
             dayClass(cell) {
                 const iso = cell.iso;
-                // Tanggal terpakai SPPD lain: kuning dicoret. Sengaja bukan merah, karena merah
-                // sudah berarti hari Minggu (tanggal merah).
-                if (this.blockOf(iso)) return 'bg-amber-100 text-amber-700 line-through cursor-not-allowed';
-                // Hari yang tidak dihitung: selalu merah pudar tanpa latar, termasuk yang berada
-                // di tengah rentang, agar jelas tidak ikut terhitung.
-                if (this.isOffDay(iso)) return 'text-rose-300 cursor-not-allowed';
-                if (this.isOff(iso)) return 'text-slate-300 cursor-not-allowed';
-                if (iso === this.from || (iso === this.to && !this.draft)) return 'bg-primary-600 font-semibold text-white hover:bg-primary-700';
-                if (iso === this.to) return 'bg-primary-100 font-semibold text-primary-800';
-                if (iso > this.from && iso < this.to) return 'text-primary-800 hover:bg-primary-100';
-                const tone = cell.dow === 0 ? 'text-rose-600' : 'text-slate-700';
+                // Tanggal SPPD lain: latar kuning, tetap bisa dipilih. Sengaja bukan merah, karena
+                // merah sudah berarti hari Minggu (tanggal merah).
+                const marked = this.marksOf(iso).length > 0;
+                // Hari yang tidak dihitung: selalu merah pudar, termasuk yang berada di tengah
+                // rentang, agar jelas tidak ikut terhitung.
+                if (this.isOffDay(iso)) return 'text-rose-300 cursor-not-allowed' + (marked ? ' bg-amber-50' : '');
+                // Tanggal terpilih yang juga tanggal SPPD lain: cincin kuning sebagai penanda.
+                const ring = marked ? ' ring-2 ring-inset ring-amber-400' : '';
+                if (iso === this.from || (iso === this.to && !this.draft)) return 'bg-primary-600 font-semibold text-white hover:bg-primary-700' + ring;
+                if (iso === this.to) return 'bg-primary-100 font-semibold text-primary-800' + ring;
+                if (iso > this.from && iso < this.to) {
+                    return marked ? 'bg-amber-100 text-amber-800 hover:bg-amber-200' : 'text-primary-800 hover:bg-primary-100';
+                }
+                const tone = marked ? 'bg-amber-100 text-amber-800 hover:bg-amber-200'
+                    : (cell.dow === 0 ? 'text-rose-600 hover:bg-slate-100' : 'text-slate-700 hover:bg-slate-100');
                 return iso === this.today
-                    ? tone + ' font-semibold ring-1 ring-inset ring-primary-400 hover:bg-slate-100'
-                    : tone + ' hover:bg-slate-100';
+                    ? tone + ' font-semibold ring-1 ring-inset ring-primary-400'
+                    : tone;
             },
             dayLabel(cell) {
                 const p = this.parse(cell.iso);
-                const block = this.blockOf(cell.iso);
+                const title = this.markTitle(cell.iso);
                 return this.dayNames[cell.dow] + ', ' + p.d + ' ' + this.monthsLong[p.m] + ' ' + p.y
-                    + (block ? ', terpakai SPPD ' + block.label : '');
+                    + (title ? ', ' + title.replace(/\n+/g, ', ') : '');
             },
             pick(iso) {
                 if (this.isOff(iso)) return;
@@ -300,7 +303,7 @@
                                         <template x-if="cell.iso">
                                             <button type="button" @click="pick(cell.iso)" @mouseenter="if (draft && !isOff(cell.iso)) hover = cell.iso"
                                                 :disabled="isOff(cell.iso)"
-                                                :title="blockOf(cell.iso) ? 'Terpakai SPPD ' + blockOf(cell.iso).label : null"
+                                                :title="markTitle(cell.iso)"
                                                 :aria-label="dayLabel(cell)" :aria-pressed="cell.iso === from || cell.iso === to"
                                                 class="mx-auto flex size-9 items-center justify-center rounded text-sm tabular-nums transition-colors"
                                                 :class="dayClass(cell)" x-text="cell.day"></button>
@@ -319,10 +322,10 @@
                     <template x-if="draft">
                         <span>Klik <strong class="font-semibold text-slate-800">tanggal kembali</strong>. Klik tanggal yang sama untuk perjalanan satu hari.</span>
                     </template>
-                    <template x-if="blocked.length">
+                    <template x-if="marked.length">
                         <span class="mt-1 flex items-center gap-1.5 text-slate-500">
-                            <span aria-hidden="true" class="inline-flex h-4 min-w-5 shrink-0 items-center justify-center rounded-sm bg-amber-100 px-1 text-[10px] font-semibold text-amber-700 line-through">12</span>
-                            Terpakai SPPD lain, tidak bisa dipilih.
+                            <span aria-hidden="true" class="inline-flex h-4 min-w-5 shrink-0 items-center justify-center rounded-sm bg-amber-100 px-1 text-[10px] font-semibold text-amber-800">12</span>
+                            Ada SPPD disetujui, tetap bisa dipilih.
                         </span>
                     </template>
                     <template x-if="offDays.length">

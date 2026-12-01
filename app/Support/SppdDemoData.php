@@ -84,17 +84,17 @@ class SppdDemoData
    *
    * @param  Collection<int, Budget>  $budgets  DPA yang boleh dipilih pelaksana
    * @param  Collection<int, User>  $followerCandidates  calon pengikut (tanpa pelaksana)
-   * @param  bool  $checkClash  false untuk SPPD Inspektorat (bentrok tanggal tidak dicek)
-   * @param  int|null  $exceptId  SPPD yang sedang diperbaiki, tidak dihitung bentrok
+   * @param  int|null  $exceptId  SPPD yang sedang diperbaiki, tidak dihitung
    */
-  public function make(Collection $budgets, Collection $followerCandidates, bool $checkClash, ?int $exceptId = null): array
+  public function make(Collection $budgets, Collection $followerCandidates, ?int $exceptId = null): array
   {
     [$destinations, $tujuan, $transport] = $this->destinations();
     $story = $this->narrative($tujuan);
-    [$start, $end] = $this->travelPeriod($this->durationDays(), $checkClash, $exceptId);
+    [$start, $end] = $this->travelPeriod($this->durationDays(), $exceptId);
 
-    // Pengikut 1–2 orang yang bebas pada tanggal perjalanan.
-    $busy = $checkClash ? SppdRequest::clashingForUsers($followerCandidates, $start, $end, $exceptId) : [];
+    // Pengikut 1–2 orang yang bebas pada tanggal perjalanan (bentrok tidak ditolak, tapi data uji
+    // dibuat serealistis mungkin).
+    $busy = SppdRequest::clashingForUsers($followerCandidates, $start, $end, $exceptId);
     $followers = $followerCandidates
       ->reject(fn (User $u) => isset($busy[$u->id]))
       ->shuffle()
@@ -155,12 +155,12 @@ class SppdDemoData
   }
 
   /**
-   * Berangkat 3–14 hari lagi, digeser melewati SPPD lain pelaksana bila bentrok. Dalam daerah
+   * Berangkat 3–14 hari lagi, digeser melewati SPPD lain pelaksana bila beririsan. Dalam daerah
    * tidak berangkat/kembali pada hari yang tidak dihitung (Sabtu/Minggu yang tidak dicentang).
    *
    * @return array{0: Carbon, 1: Carbon}
    */
-  private function travelPeriod(int $days, bool $checkClash, ?int $exceptId): array
+  private function travelPeriod(int $days, ?int $exceptId): array
   {
     $start = now()->startOfDay()->addDays(random_int(3, 14));
     [$sat, $sun] = [$this->countsSaturday, $this->countsSunday];
@@ -175,9 +175,7 @@ class SppdDemoData
         $end->addDay();
       }
 
-      $clash = $checkClash
-        ? SppdRequest::clashingForUsers(collect([$this->pelaksana]), $start, $end, $exceptId)[$this->pelaksana->id] ?? null
-        : null;
+      $clash = SppdRequest::clashingForUsers(collect([$this->pelaksana]), $start, $end, $exceptId)[$this->pelaksana->id] ?? null;
       if (! $clash) {
         return [$start, $end];
       }
@@ -185,7 +183,7 @@ class SppdDemoData
       $start = $clash->end_date->copy()->startOfDay()->addDay();
     }
 
-    return [$start, $end]; // Jadwal sangat padat: biarkan validasi formulir yang menolak.
+    return [$start, $end]; // Jadwal sangat padat: biarkan beririsan.
   }
 
   /**

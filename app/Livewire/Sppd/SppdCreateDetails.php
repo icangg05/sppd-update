@@ -118,9 +118,6 @@ class SppdCreateDetails extends Component
   // Modal Confirmation Control
   public bool $showConfirmModal = false;
 
-  /** Memo allowsClashingTrips() selama satu request (pelaksana tidak berubah). */
-  private ?bool $allowsClashingTrips = null;
-
   /** Memo unit pemilik selama satu request. */
   private ?Department $ownerMemo = null;
 
@@ -180,7 +177,7 @@ class SppdCreateDetails extends Component
       $this->domain = request('domain', 'dalam_daerah');
 
       // Tanggal perjalanan sengaja kosong sampai dipilih sendiri: tanggal bawaan membuat
-      // pengikut yang SPPD-nya kebetulan beririsan tampak bentrok padahal belum tentu.
+      // SPPD lain pengikut tampak beririsan padahal tanggalnya belum tentu itu.
       $this->start_date = '';
       $this->end_date = '';
       $this->spt_date = date('Y-m-d');
@@ -208,7 +205,8 @@ class SppdCreateDetails extends Component
 
       $this->destinations = [$this->emptyDestination()];
 
-      // SPPD aktif lain tidak menghalangi: yang dicek adalah bentrok tanggal saat diajukan.
+      // SPPD lain pelaksana/pengikut tidak menghalangi, juga bila tanggalnya beririsan: hanya
+      // ditampilkan sebagai keterangan (kalender & daftar SPPD lain).
 
       // Alur wajib lengkap (semua tahap punya pejabat pasti) sebelum mengisi detail.
       if (! SppdWorkflowService::isComplete(app(SppdWorkflowService::class)->simulateApprovals($this->applicant(), $this->domain))) {
@@ -462,12 +460,6 @@ class SppdCreateDetails extends Component
       return;
     }
 
-    if ($busy = $this->busyTravelerMessage()) {
-      $this->addError('start_date', $busy);
-      $this->toastError($busy, 'Gagal Mengajukan');
-      return;
-    }
-
     $this->showConfirmModal = true;
   }
 
@@ -518,39 +510,6 @@ class SppdCreateDetails extends Component
     return "Pengikut tidak dapat dipilih: {$names}.";
   }
 
-  /**
-   * Pesan penolakan bila tanggal perjalanan bentrok dengan SPPD lain milik pelaksana atau
-   * pengikut (di OPD mana pun), atau null. SPPD aktif yang tanggalnya tidak bentrok boleh.
-   * SPPD Inspektorat tidak pernah ditolak karena bentrok (lihat allowsClashingTrips).
-   */
-  private function busyTravelerMessage(): ?string
-  {
-    $period = $this->travelPeriod();
-    if (! $period || $this->allowsClashingTrips()) {
-      return null;
-    }
-
-    $travelers = $this->travelers();
-    $clashes = SppdRequest::clashingForUsers($travelers, $period[0], $period[1], $this->sppd_id);
-
-    foreach ($travelers as $traveler) {
-      if (isset($clashes[$traveler->id])) {
-        return "{$traveler->name} {$clashes[$traveler->id]->clashMessage()}";
-      }
-    }
-
-    return null;
-  }
-
-  /**
-   * SPPD Inspektorat (unit pemilik) boleh bertanggal bentrok dengan SPPD lain, untuk pelaksana
-   * maupun pengikutnya (lihat Department::allowsClashingTrips). Instansi lain tetap dicek.
-   */
-  private function allowsClashingTrips(): bool
-  {
-    return $this->allowsClashingTrips ??= (bool) $this->owner()?->allowsClashingTrips();
-  }
-
   /** Pelaksana lalu pengikut sesuai urutan dipilih. */
   private function travelers(): Collection
   {
@@ -562,27 +521,26 @@ class SppdCreateDetails extends Component
   }
 
   /**
-   * Rentang tanggal yang sudah terpakai SPPD lain milik pelaksana atau pengikut terpilih,
-   * untuk dinonaktifkan di kalender. Pengecekan otoritatif tetap busyTravelerMessage().
+   * Rentang tanggal SPPD aktif lain (disetujui, belum lewat) milik pelaksana atau pengikut
+   * terpilih, untuk diwarnai di kalender. Hanya penanda: tanggal itu tetap bisa dipilih.
+   * Perjalanan yang sedang berlangsung diwarnai mulai hari ini; hari yang sudah lewat tidak.
    *
    * @return list<array{start:string, end:string, label:string}>
    */
-  private function blockedRanges(): array
+  private function tripRanges(): array
   {
-    if ($this->allowsClashingTrips()) {
-      return [];
-    }
-
     $travelers = $this->travelers();
-    $trips = SppdRequest::scheduledForUsers($travelers, $this->sppd_id);
+    $trips = SppdRequest::activeForUsers($travelers, $this->sppd_id);
 
+    $today = today();
     $ranges = [];
     foreach ($travelers as $traveler) {
       foreach ($trips[$traveler->id] ?? [] as $trip) {
         $ranges[$trip->id] ??= [
-          'start' => $trip->start_date->format('Y-m-d'),
+          'start' => ($trip->start_date->lt($today) ? $today : $trip->start_date)->format('Y-m-d'),
           'end' => $trip->end_date->format('Y-m-d'),
-          'label' => "{$trip->periodLabel(true)} ({$traveler->name})",
+          // Teks hover: tanggal berangkat & kembali asli, walau warnanya dimulai hari ini.
+          'label' => "{$traveler->name}\nBerangkat {$trip->start_date->translatedFormat('d M Y')} · Kembali {$trip->end_date->translatedFormat('d M Y')}",
         ];
       }
     }
@@ -669,14 +627,9 @@ class SppdCreateDetails extends Component
       return;
     }
 
-    // Gerbang akhir: SPPD di OPD lain bisa saja terbit setelah modal konfirmasi dibuka.
+    // Gerbang akhir: data bisa saja berubah setelah modal konfirmasi dibuka.
     if (! $this->travelPeriod()) {
       $this->toastError('Tanggal kembali tidak boleh sebelum tanggal berangkat.', 'Gagal Mengajukan');
-      $this->showConfirmModal = false;
-      return;
-    }
-    if ($busy = $this->busyTravelerMessage()) {
-      $this->toastError($busy, 'Gagal Mengajukan');
       $this->showConfirmModal = false;
       return;
     }
@@ -1093,7 +1046,7 @@ class SppdCreateDetails extends Component
   /**
    * Tombol "Isi Data Uji" (khusus APP_ENV local/development): sekali klik mengisi seluruh
    * formulir dengan data realistis sesuai domain, memakai data master asli dan tanggal yang
-   * tidak bentrok. Lampiran tidak diisi (opsional).
+   * tidak beririsan dengan SPPD lain. Lampiran tidak diisi (opsional).
    */
   public function fillDemoData(): void
   {
@@ -1108,7 +1061,7 @@ class SppdCreateDetails extends Component
       ->get();
 
     $data = (new SppdDemoData($pelaksana, SppdDomain::from($this->domain), $this->counts_saturday, $this->counts_sunday))
-      ->make($this->budgetQuery()->get(), $candidates, ! $this->allowsClashingTrips(), $this->sppd_id);
+      ->make($this->budgetQuery()->get(), $candidates, $this->sppd_id);
 
     foreach ($data as $property => $value) {
       $this->{$property} = $value;
@@ -1161,28 +1114,22 @@ class SppdCreateDetails extends Component
     $provinces = Province::orderBy('name')->get();
     $countries = Country::selectOptions();
 
-    // Pegawai yang tanggalnya bentrok dengan SPPD lain, di OPD mana pun, tidak bisa dipilih sebagai
-    // pengikut, kecuali di SPPD Inspektorat (bentrok tanggal tidak berlaku).
+    // SPPD lain (di OPD mana pun) tidak menghalangi, juga bila tanggalnya beririsan: pelaksana &
+    // calon pengikut tetap bisa dipilih. Yang ditampilkan hanya SPPD aktif (disetujui, belum lewat).
+    $followerTrips = SppdRequest::activeForUsers($users, $this->sppd_id);
+
+    // Tanggal SPPD aktif lain pelaksana/pengikut terpilih: diwarnai di kalender, tetap bisa dipilih.
+    $tripDates = $this->tripRanges();
+
+    // SPPD aktif lain milik pelaksana.
+    $otherTrips = SppdRequest::activeForUsers(collect([$pelaksana]), $this->sppd_id)[$pelaksana->id] ?? collect();
+
+    // SPPD lain yang beririsan dengan tanggal terpilih ditandai kuning (keterangan saja).
     $period = $this->travelPeriod();
-    $checksClash = $period && ! $this->allowsClashingTrips();
-    $busyFollowers = $checksClash ? SppdRequest::clashingForUsers($users, $period[0], $period[1], $this->sppd_id) : [];
-
-    // SPPD aktif lain tiap calon pengikut yang tidak bentrok: hanya keterangan, tetap bisa dipilih.
-    // Keterangan ini & SPPD lain pelaksana (di bawah) hanya acuan menghindari bentrok, jadi
-    // tidak ditampilkan di SPPD Inspektorat yang tidak dicek bentrok.
-    $allowsClashingTrips = $this->allowsClashingTrips();
-    $followerTrips = $allowsClashingTrips ? [] : SppdRequest::activeForUsers($users, $this->sppd_id);
-
-    // Tanggal yang terpakai SPPD lain pelaksana/pengikut: dinonaktifkan di kalender.
-    $blockedDates = $this->blockedRanges();
-
-    // SPPD aktif lain milik pelaksana: acuan memilih tanggal yang tidak bentrok.
-    $otherTrips = $allowsClashingTrips
-      ? collect()
-      : SppdRequest::activeForUsers(collect([$pelaksana]), $this->sppd_id)[$pelaksana->id] ?? collect();
-    // Penanda "(bentrok)" merah hanya bila bentrok memang ditolak (bukan SPPD Inspektorat).
-    $clashingTripIds = $checksClash
-      ? $otherTrips->filter(fn (SppdRequest $trip) => $trip->start_date->lte($period[1]) && $trip->end_date->gte($period[0]))->pluck('id')->all()
+    $overlapTripIds = $period
+      ? collect($followerTrips)->flatten()->concat($otherTrips)
+        ->filter(fn (SppdRequest $trip) => $trip->start_date->lte($period[1]) && $trip->end_date->gte($period[0]))
+        ->pluck('id')->unique()->values()->all()
       : [];
 
     $steps = $this->workflowSteps($this->applicant());
@@ -1209,11 +1156,10 @@ class SppdCreateDetails extends Component
       'countries',
       'steps',
       'selectedFollowerUsers',
-      'busyFollowers',
       'followerTrips',
       'otherTrips',
-      'clashingTripIds',
-      'blockedDates',
+      'overlapTripIds',
+      'tripDates',
       'isInspektorat',
       'usesTravelPositions',
       'editingSppd',

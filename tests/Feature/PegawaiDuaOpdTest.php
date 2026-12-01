@@ -22,9 +22,9 @@ use Tests\TestCase;
 
 /**
  * Pegawai yang bertugas di dua OPD: satu akun per OPD, dikenali dari NIP yang sama.
- * SPPD baru boleh dibuat walau masih ada SPPD aktif, asal tanggalnya tidak bentrok
- * dengan SPPD lain miliknya di OPD mana pun (SPT/SPPD dibuat jauh hari karena TTE lama).
- * Pengecualian: SPPD Inspektorat boleh bentrok (pegawainya bisa mendadak dipindah tugas).
+ * SPPD baru boleh dibuat walau masih ada SPPD lain, juga yang tanggalnya beririsan
+ * (bentrok tanggal tidak ditolak di instansi mana pun, sejak 2026-11-30). SPPD lain
+ * pegawai, di OPD mana pun, tetap ditampilkan sebagai keterangan dan diwarnai di kalender.
  */
 class PegawaiDuaOpdTest extends TestCase
 {
@@ -84,16 +84,10 @@ class PegawaiDuaOpdTest extends TestCase
         return Validator::make(['nip' => $nip], ['nip' => [new UniqueIdentityInInstansi('nip', 'NIP', $unit->id)]])->passes();
     }
 
-    /** SPPD yang bentrok dengan perjalanan hari ke-$mulai s/d ke-$selesai dari sekarang. */
+    /** SPPD yang beririsan dengan perjalanan hari ke-$mulai s/d ke-$selesai dari sekarang. */
     private function bentrok(User $user, int $mulai, int $selesai, ?int $exceptId = null): ?SppdRequest
     {
         return SppdRequest::clashingForUsers(collect([$user]), $this->hari($mulai), $this->hari($selesai), $exceptId)[$user->id] ?? null;
-    }
-
-    /** Pesan bentrok untuk SPPD dalam proses milik Pegawai Rangkap di Dinas Sosial. */
-    private function pesanBentrok(SppdRequest $sppd): string
-    {
-        return "Pegawai Rangkap sudah memiliki SPPD di Dinas Sosial pada {$sppd->periodLabel()} (dalam proses persetujuan) yang bentrok dengan tanggal perjalanan ini.";
     }
 
     private function masukSuperAdmin(): void
@@ -210,29 +204,38 @@ class PegawaiDuaOpdTest extends TestCase
 
     public function test_sppd_aktif_di_semua_opd_terdaftar_urut_tanggal(): void
     {
-        $kedua = $this->sppd($this->akunB, 40, 41);
+        $kedua = $this->sppd($this->akunB, 40, 41, SppdStatus::APPROVED);
         $pertama = $this->sppd($this->akunA, 30, 32, SppdStatus::APPROVED);
+        // Hari kembali = hari ini: belum selesai, tetap aktif.
+        $berjalan = $this->sppd($this->akunA, -3, 0, SppdStatus::APPROVED);
+        // Tidak aktif: sudah lewat, masih dalam proses, selesai, atau ditolak.
         $this->sppd($this->akunA, -5, -1, SppdStatus::APPROVED);
+        $this->sppd($this->akunA, 50, 51);
+        $this->sppd($this->akunA, 60, 61, SppdStatus::COMPLETED);
+        $this->sppd($this->akunA, 70, 71, SppdStatus::REJECTED);
 
         $aktif = SppdRequest::activeForUsers(collect([$this->akunB]))[$this->akunB->id];
 
-        $this->assertSame([$pertama->id, $kedua->id], $aktif->pluck('id')->all());
+        $this->assertSame([$berjalan->id, $pertama->id, $kedua->id], $aktif->pluck('id')->all());
     }
 
-    public function test_memilih_nama_menampilkan_sppd_aktif_tanpa_menghalangi(): void
+    public function test_memilih_nama_menampilkan_sppd_disetujui_tanpa_menghalangi(): void
     {
-        $sppd = $this->sppd($this->akunA, 30, 32);
+        $sppd = $this->sppd($this->akunA, 30, 32, SppdStatus::APPROVED);
+        // Yang masih dalam proses tidak ditampilkan.
+        $proses = $this->sppd($this->akunA, 40, 42);
         $this->masukSuperAdmin();
 
         Livewire::test(SppdCreate::class)
             ->call('selectUser', $this->akunB->id)
-            ->assertSee('Pegawai Rangkap memiliki 1 SPPD aktif')
+            ->assertSee('Pegawai Rangkap memiliki 1 SPPD disetujui')
             ->assertSee($sppd->periodLabel())
+            ->assertDontSee($proses->periodLabel())
             ->assertDontSee('Belum dapat membuat SPPD')
             ->assertDontSee('Pegawai sedang bertugas');
     }
 
-    public function test_inspektorat_tidak_menampilkan_sppd_aktif_di_tahap_1(): void
+    public function test_inspektorat_juga_menampilkan_sppd_aktif_di_tahap_1(): void
     {
         $inspektorat = $this->dept('Inspektorat', DepartmentType::OPD);
         $auditor = User::factory()->create(['department_id' => $inspektorat->id, 'name' => 'Auditor']);
@@ -241,21 +244,9 @@ class PegawaiDuaOpdTest extends TestCase
 
         Livewire::test(SppdCreate::class)
             ->call('selectUser', $auditor->id)
-            ->assertViewHas('activeTrips', fn ($trips) => $trips->isEmpty())
-            ->assertDontSee('SPPD aktif')
-            ->assertDontSee($sppd->periodLabel());
-    }
-
-    public function test_pesan_bentrok_menyebut_instansi_periode_dan_status(): void
-    {
-        $bidang = $this->dept('Bidang Rehabilitasi', DepartmentType::BAGIAN, $this->opdA);
-        $pelaksana = User::factory()->create(['department_id' => $bidang->id]);
-        $sppd = $this->sppd($pelaksana, 0, 3, SppdStatus::APPROVED);
-
-        $this->assertSame(
-            "sudah memiliki SPPD di Dinas Sosial pada {$sppd->periodLabel()} (sudah disetujui) yang bentrok dengan tanggal perjalanan ini.",
-            $sppd->clashMessage(),
-        );
+            ->assertViewHas('activeTrips', fn ($trips) => $trips->pluck('id')->all() === [$sppd->id])
+            ->assertSee('Auditor memiliki 1 SPPD disetujui')
+            ->assertSee($sppd->periodLabel());
     }
 
     public function test_label_periode(): void
@@ -285,42 +276,46 @@ class PegawaiDuaOpdTest extends TestCase
         $this->assertNull($daftar->errorMessage);
     }
 
-    public function test_calon_pengikut_yang_bentrok_menampilkan_perjalanannya_di_opd_lain(): void
+    public function test_calon_pengikut_dengan_sppd_beririsan_tetap_bisa_dipilih(): void
     {
         $lain = $this->sppd($this->akunA, 30, 32, SppdStatus::APPROVED);
         $pelaksana = User::factory()->create(['department_id' => $this->opdB->id]);
         $sppd = $this->sppd($pelaksana, 40, 41);
 
-        // Tanggal tidak beririsan: SPPD-nya hanya keterangan dan pegawainya tetap bisa dipilih.
+        // Tanggal tidak beririsan: SPPD di OPD lain tampil sebagai keterangan biasa.
         $form = $this->formSppd($sppd)
-            ->assertSee('SPPD lain: ' . $lain->periodLabel(true))
-            ->assertDontSee('Bentrok: bertugas')
-            ->assertViewHas('busyFollowers', fn (array $busy) => ! isset($busy[$this->akunB->id]));
+            ->assertSeeInOrder(['SPPD lain:', $lain->periodLabel(true)])
+            ->assertDontSee('(beririsan)')
+            ->assertViewHas('overlapTripIds', []);
 
+        // Tanggal beririsan: hanya ditandai kuning, tanpa kunci atau label "Bentrok".
         $form->set('start_date', $this->hari(31))
             ->set('end_date', $this->hari(33))
-            ->assertSee('Bentrok: bertugas ' . $lain->periodLabel(true) . ' di Dinas Sosial')
-            ->assertViewHas('busyFollowers', fn (array $busy) => isset($busy[$this->akunB->id]));
+            ->assertSee([$lain->periodLabel(true), '(beririsan)'])
+            ->assertDontSee('Bentrok')
+            ->assertViewHas('overlapTripIds', [$lain->id])
+            ->set('followers', [$this->akunB->id])
+            ->assertSet('followers', [$this->akunB->id]);
     }
 
-    public function test_pengajuan_ditahan_bila_tanggal_bentrok_dengan_sppd_di_opd_lain(): void
+    public function test_pengajuan_lolos_walau_tanggal_bentrok_dengan_sppd_di_opd_lain(): void
     {
-        $lain = $this->sppd($this->akunA, 30, 32);
+        $this->sppd($this->akunA, 30, 32);
         $sppdB = $this->sppd($this->akunB, 40, 41);
 
         $this->formSppd($sppdB)
             ->set('start_date', $this->hari(31))
             ->set('end_date', $this->hari(33))
             ->call('submit')
-            ->assertDispatched('toast', type: 'error', message: $this->pesanBentrok($lain), title: 'Gagal Mengajukan')
-            ->assertSet('showConfirmModal', false);
+            ->assertHasNoErrors()
+            ->assertNotDispatched('toast', type: 'error');
 
-        $this->assertSame($this->hari(40), $sppdB->fresh()->start_date->format('Y-m-d'));
+        $this->assertSame($this->hari(31), $sppdB->fresh()->start_date->format('Y-m-d'));
     }
 
-    public function test_pengajuan_ditahan_bila_pengikut_bentrok_di_opd_lain(): void
+    public function test_pengajuan_lolos_walau_pengikut_bentrok_di_opd_lain(): void
     {
-        $lain = $this->sppd($this->akunA, 30, 32);
+        $this->sppd($this->akunA, 30, 32);
         $pelaksana = User::factory()->create(['department_id' => $this->opdB->id]);
         $sppd = $this->sppd($pelaksana, 40, 41);
 
@@ -329,17 +324,18 @@ class PegawaiDuaOpdTest extends TestCase
             ->set('start_date', $this->hari(32))
             ->set('end_date', $this->hari(32))
             ->call('submit')
-            ->assertDispatched('toast', type: 'error', message: $this->pesanBentrok($lain), title: 'Gagal Mengajukan');
+            ->assertHasNoErrors();
 
-        $this->assertSame(0, $sppd->followers()->count());
+        $this->assertSame($this->hari(32), $sppd->fresh()->start_date->format('Y-m-d'));
+        $this->assertSame(1, $sppd->followers()->count());
     }
 
     public function test_pengajuan_lolos_walau_masih_ada_sppd_aktif_yang_tidak_bentrok(): void
     {
         $this->sppd($this->akunA, 30, 32);
         $sppdB = $this->sppd($this->akunB, 40, 41);
-        // Pengikut pada SPPD yang sedang diperbaiki tidak bentrok dengan SPPD itu sendiri,
-        // dan pegawai dengan SPPD aktif di tanggal lain tetap bisa ikut.
+        // Pengikut pada SPPD yang sedang diperbaiki tetap ikut, dan pegawai dengan SPPD aktif
+        // di tanggal lain tetap bisa ikut.
         $pengikut = User::factory()->create(['department_id' => $this->opdB->id]);
         $sppdB->followers()->create(['user_id' => $pengikut->id]);
         $this->sppd($pengikut, 10, 12);
@@ -353,7 +349,7 @@ class PegawaiDuaOpdTest extends TestCase
         $this->assertSame(1, $sppdB->followers()->count());
     }
 
-    public function test_sppd_inspektorat_tidak_ditolak_walau_tanggal_bentrok(): void
+    public function test_sppd_inspektorat_menampilkan_sppd_lain_dan_tidak_ditolak(): void
     {
         $inspektorat = $this->dept('Inspektorat', DepartmentType::OPD);
         $auditor = User::factory()->create(['department_id' => $inspektorat->id, 'name' => 'Auditor']);
@@ -363,21 +359,13 @@ class PegawaiDuaOpdTest extends TestCase
         $sppd = $this->sppd($auditor, 40, 41);
 
         $this->formSppd($sppd)
-            ->assertViewHas('blockedDates', [])
+            // Inspektorat diperlakukan sama: SPPD lain tampil & diwarnai di kalender.
+            ->assertViewHas('tripDates', fn (array $r) => array_column($r, 'start') === [$this->hari(30)])
+            ->assertSee('SPPD lain Auditor')
             ->set('followers', [$this->akunA->id])
             ->set('start_date', $this->hari(31))
             ->set('end_date', $this->hari(33))
-            ->assertViewHas('blockedDates', [])
-            ->assertViewHas('busyFollowers', [])
-            ->assertViewHas('clashingTripIds', [])
-            // Daftar SPPD lain (pelaksana & calon pengikut) hanya acuan menghindari bentrok: tidak tampil.
-            ->assertViewHas('otherTrips', fn ($trips) => $trips->isEmpty())
-            ->assertViewHas('followerTrips', [])
-            ->assertDontSee('SPPD lain Auditor')
-            ->assertDontSeeHtml('</i> SPPD lain:')
-            ->assertDontSee($lain->periodLabel(true))
-            ->assertDontSee('(bentrok)')
-            ->assertDontSee('Bentrok: bertugas')
+            ->assertSee([$lain->periodLabel(true), '(beririsan)'])
             ->set('travel_position', 'Ketua Tim')
             ->set("follower_positions.{$this->akunA->id}", 'Anggota')
             ->call('submit')
@@ -387,7 +375,7 @@ class PegawaiDuaOpdTest extends TestCase
         $this->assertSame(1, $sppd->followers()->count());
     }
 
-    public function test_opd_lain_tetap_ditolak_walau_pengikutnya_pegawai_inspektorat(): void
+    public function test_opd_lain_juga_tidak_ditolak_bila_pengikutnya_pegawai_inspektorat(): void
     {
         $inspektorat = $this->dept('Inspektorat', DepartmentType::OPD);
         $auditor = User::factory()->create(['department_id' => $inspektorat->id, 'name' => 'Auditor']);
@@ -398,45 +386,56 @@ class PegawaiDuaOpdTest extends TestCase
             ->set('followers', [$auditor->id])
             ->set('start_date', $this->hari(31))
             ->set('end_date', $this->hari(31))
-            ->assertViewHas('busyFollowers', fn (array $busy) => isset($busy[$auditor->id]))
             ->call('submit')
-            ->assertDispatched('toast', type: 'error', title: 'Gagal Mengajukan');
+            ->assertHasNoErrors();
 
-        $this->assertSame($this->hari(40), $sppd->fresh()->start_date->format('Y-m-d'));
-        $this->assertSame(0, $sppd->followers()->count());
+        $this->assertSame($this->hari(31), $sppd->fresh()->start_date->format('Y-m-d'));
+        $this->assertSame(1, $sppd->followers()->count());
     }
 
-    public function test_kalender_menonaktifkan_tanggal_terpakai_pelaksana_dan_pengikut(): void
+    public function test_kalender_menandai_tanggal_sppd_lain_pelaksana_dan_pengikut(): void
     {
         $this->sppd($this->akunA, 30, 32, SppdStatus::APPROVED);
         $this->sppd($this->akunB, 35, 36, SppdStatus::REJECTED);
         $pelaksana = User::factory()->create(['department_id' => $this->opdB->id]);
-        $this->sppd($pelaksana, 10, 11);
-        $sppd = $this->sppd($pelaksana, 40, 41);
+        $this->sppd($pelaksana, 10, 11, SppdStatus::APPROVED);
+        // Sedang berlangsung: diwarnai mulai hari ini, hari yang sudah lewat tidak.
+        $this->sppd($pelaksana, -2, 1, SppdStatus::APPROVED);
+        // Hanya yang disetujui & belum lewat: dalam proses, sudah lewat, dan selesai tidak diwarnai.
+        $this->sppd($pelaksana, 20, 21);
+        $this->sppd($pelaksana, -6, -5, SppdStatus::APPROVED);
+        $this->sppd($pelaksana, 25, 26, SppdStatus::COMPLETED);
+        $sppd = $this->sppd($pelaksana, 40, 41, SppdStatus::APPROVED);
         $mulai = fn (array $rentang) => array_column($rentang, 'start');
 
         $this->formSppd($sppd)
-            // SPPD yang sedang diperbaiki tidak memblokir dirinya sendiri.
-            ->assertViewHas('blockedDates', fn (array $r) => $mulai($r) === [$this->hari(10)])
-            // Pengikut dicentang: SPPD-nya di OPD lain ikut diblokir, yang ditolak tidak.
+            // SPPD yang sedang diperbaiki tidak menandai dirinya sendiri.
+            ->assertViewHas('tripDates', fn (array $r) => $mulai($r) === [$this->hari(0), $this->hari(10)]
+                && $r[0]['end'] === $this->hari(1)
+                // Teks hover tetap menyebut tanggal berangkat asli (sudah lewat) & tanggal kembali.
+                && str_contains($r[0]['label'], 'Berangkat ' . today()->subDays(2)->translatedFormat('d M Y'))
+                && str_contains($r[0]['label'], 'Kembali ' . today()->addDay()->translatedFormat('d M Y')))
+            // Pengikut dicentang: SPPD-nya di OPD lain ikut ditandai, yang ditolak tidak.
             ->set('followers', [$this->akunB->id])
-            ->assertViewHas('blockedDates', fn (array $r) => $mulai($r) === [$this->hari(10), $this->hari(30)]
-                && str_contains($r[1]['label'], 'Pegawai Rangkap'));
+            ->assertViewHas('tripDates', fn (array $r) => $mulai($r) === [$this->hari(0), $this->hari(10), $this->hari(30)]
+                && str_contains($r[2]['label'], 'Pegawai Rangkap'))
+            // Kalender hanya mewarnai (marked), tidak lagi menonaktifkan tanggalnya.
+            ->assertSeeHtml('marked: JSON.parse(');
     }
 
-    public function test_tanggal_kosong_tidak_mengunci_pengikut_yang_punya_sppd_lain(): void
+    public function test_tanggal_kosong_menampilkan_sppd_lain_pengikut_tanpa_penanda(): void
     {
         $lain = $this->sppd($this->akunA, 0, 3, SppdStatus::APPROVED);
         $pelaksana = User::factory()->create(['department_id' => $this->opdB->id]);
         $sppd = $this->sppd($pelaksana, 40, 41);
 
-        // Pengajuan baru dimulai tanpa tanggal: belum ada pengikut yang dikunci.
+        // Pengajuan baru dimulai tanpa tanggal: belum ada SPPD lain yang ditandai beririsan.
         $this->formSppd($sppd)
             ->set('start_date', '')
             ->set('end_date', '')
-            ->assertViewHas('busyFollowers', [])
-            ->assertSee('SPPD lain: ' . $lain->periodLabel(true))
-            ->assertDontSee('Bentrok: bertugas');
+            ->assertViewHas('overlapTripIds', [])
+            ->assertSee(['SPPD lain:', $lain->periodLabel(true)])
+            ->assertDontSee('(beririsan)');
     }
 
     public function test_pengikut_yang_dicentang_tampil_paling_atas(): void

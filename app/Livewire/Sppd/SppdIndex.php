@@ -677,7 +677,7 @@ class SppdIndex extends Component
   /**
    * SPPD Lanjutan: buka Tahap 1 Buat SPPD dengan pelaksana yang sama agar domain perjalanan
    * dipilih dulu (domain SPPD sebelumnya terpilih sebagai bawaan). Alur, pejabat, dan kop surat
-   * dicek di Tahap 1; bentrok tanggal dengan SPPD lain baru dicek di Tahap 2.
+   * dicek di Tahap 1. SPPD lain pelaksana tidak menghalangi (bentrok tanggal tidak ditolak).
    */
   public function startSppdLanjutan(int $sppdId): void
   {

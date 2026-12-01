@@ -248,23 +248,23 @@
 					</div>
 					{{-- Satu kolom grid: field tanggal + centang Sabtu/Minggu di bawahnya. --}}
 					<div>
-					{{-- Alpine kalender hanya membaca tanggal terpakai saat dibuat: key berganti ketika daftarnya
+					{{-- Alpine kalender hanya membaca tanggal SPPD lain saat dibuat: key berganti ketika daftarnya
 					     berubah (mis. pengikut dicentang) agar kalender dibuat ulang dengan data baru. --}}
-					<div wire:key="travel-dates-{{ md5(json_encode([$blockedDates, $offDays])) }}">
-						{{-- live: daftar calon pengikut menyesuaikan bentrok tanggal begitu rentang dipilih.
+					<div wire:key="travel-dates-{{ md5(json_encode([$tripDates, $offDays])) }}">
+						{{-- live: penanda SPPD lain yang beririsan ikut menyesuaikan begitu rentang dipilih.
 						     offDays: dalam daerah, Sabtu/Minggu yang tidak dicentang di bawah (key ikut berganti,
-						     jadi kalender & jumlah hari langsung menyesuaikan centang). --}}
+						     jadi kalender & jumlah hari langsung menyesuaikan centang).
+						     marked: tanggal SPPD lain hanya diwarnai, tetap bisa dipilih (bentrok tidak ditolak). --}}
 						<x-form.date-range start="start_date" end="end_date" label="Tanggal Berangkat & Kembali" required live
-							:offDays="$offDays" :blocked="$blockedDates" />
-						{{-- SPPD aktif lain boleh ada selama tanggalnya tidak bentrok (SPT/SPPD dibuat jauh hari).
-						     Kosong untuk SPPD Inspektorat (tidak dicek bentrok). --}}
+							:offDays="$offDays" :marked="$tripDates" />
+						{{-- SPPD aktif lain pelaksana: keterangan saja, juga bila tanggalnya beririsan. --}}
 						@if ($otherTrips->isNotEmpty())
 							<div id="other-trips" class="mt-1.5 text-xs text-slate-600">
 								<span class="font-semibold">SPPD lain {{ $pelaksana->name }}:</span>
 								@foreach ($otherTrips as $trip)
-									@php $clash = in_array($trip->id, $clashingTripIds, true); @endphp
-									<span @class(['whitespace-nowrap', 'font-semibold text-red-600' => $clash])
-										title="{{ $trip->domain?->shortLabel() }} · {{ $trip->instansiName() }} · {{ $trip->status->label() }}">{{ $trip->periodLabel(true) }}@if ($clash) (bentrok)@endif</span>@if (! $loop->last),@endif
+									@php $overlap = in_array($trip->id, $overlapTripIds, true); @endphp
+									<span @class(['whitespace-nowrap', 'font-semibold text-amber-700' => $overlap])
+										title="{{ $trip->domain?->shortLabel() }} · {{ $trip->instansiName() }} · {{ $trip->status->label() }}">{{ $trip->periodLabel(true) }}@if ($overlap) (beririsan)@endif</span>@if (! $loop->last),@endif
 								@endforeach
 							</div>
 						@endif
@@ -547,21 +547,11 @@
 								</p>
 							@endif
 							@if ($u->id != $pelaksana->id)
-								@php
-									$isSelected = $loop->index < $selectedCount;
-									// Bentrok dengan tanggal yang dipilih: disetujui/selesai (merah) atau masih diajukan (kuning).
-									$busy = $busyFollowers[$u->id] ?? null;
-									$isBusy = $busy !== null;
-									$isPending = $busy?->status === \App\Enums\SppdStatus::IN_PROGRESS;
-									$isTraveling = $isBusy && !$isPending;
-									// Sudah dicentang lalu jadi bentrok karena tanggal diubah: tetap bisa dilepas.
-									$lockBusy = $isBusy && !in_array($u->id, array_map('intval', $followers), true);
-								@endphp
+								@php $isSelected = $loop->index < $selectedCount; @endphp
 								<label wire:key="follower-{{ $u->id }}"
-									class="follower-item flex items-start gap-2.5 rounded border p-2.5 shadow-2xs transition-colors cursor-pointer {{ $isTraveling ? 'opacity-60 bg-rose-50/50 border-rose-200' : ($isPending ? 'opacity-60 bg-amber-50/50 border-amber-200' : ($isSelected ? 'border-primary-300 bg-primary-50/60 hover:bg-primary-50' : 'border-slate-200 bg-white hover:bg-slate-50')) }} {{ $lockBusy ? 'cursor-not-allowed' : '' }}">
+									class="follower-item flex items-start gap-2.5 rounded border p-2.5 shadow-2xs transition-colors cursor-pointer {{ $isSelected ? 'border-primary-300 bg-primary-50/60 hover:bg-primary-50' : 'border-slate-200 bg-white hover:bg-slate-50' }}">
 									<input type="checkbox" wire:model.live="followers" value="{{ $u->id }}"
-										class="follower-cb rounded border-slate-300 text-primary-600 focus:ring-primary-500 mt-0.5"
-										@disabled($lockBusy)>
+										class="follower-cb rounded border-slate-300 text-primary-600 focus:ring-primary-500 mt-0.5">
 									<div class="min-w-0 leading-tight">
 										<span class="block wrap-break-word text-xs font-semibold text-slate-700 follower-name">{{ $u->name }}</span>
 										@if ($u->nip)
@@ -576,17 +566,17 @@
 											@if (isset($origins[$u->id]))
 												<span class="block wrap-break-word text-[10px] text-slate-500 mt-0.5"><i class="fa-solid fa-arrow-right-to-bracket text-[9px]"></i> {{ $origins[$u->id] }}</span>
 											@endif
-										{{-- Hanya yang beririsan dengan tanggal perjalanan terpilih yang dikunci; SPPD lain di
-										     tanggal berbeda cuma keterangan, pegawainya tetap bisa ikut. --}}
-										@if ($isTraveling)
-											<span class="inline-block text-[10px] text-rose-600 font-semibold mt-0.5"><i
-													class="fa-solid fa-route"></i> Bentrok: bertugas {{ $busy->periodLabel(true) }} di {{ $busy->instansiName() }}</span>
-										@elseif ($isPending)
-											<span class="inline-block text-[10px] text-amber-600 font-semibold mt-0.5"><i
-													class="fa-solid fa-hourglass-half"></i> Bentrok: diajukan {{ $busy->periodLabel(true) }} di {{ $busy->instansiName() }}</span>
-										@elseif (isset($followerTrips[$u->id]))
+										{{-- SPPD lain hanya keterangan: pegawainya tetap bisa ikut, juga bila tanggalnya
+										     beririsan dengan tanggal perjalanan terpilih (ditandai kuning). --}}
+										@if (isset($followerTrips[$u->id]))
 											<span class="inline-block text-[10px] text-slate-500 mt-0.5"><i
-													class="fa-regular fa-calendar"></i> SPPD lain: {{ $followerTrips[$u->id]->map(fn ($trip) => $trip->periodLabel(true))->join(', ') }}</span>
+													class="fa-regular fa-calendar"></i> SPPD lain:
+												@foreach ($followerTrips[$u->id] as $trip)
+													@php $overlap = in_array($trip->id, $overlapTripIds, true); @endphp
+													<span @class(['font-semibold text-amber-700' => $overlap])
+														title="{{ $trip->domain?->shortLabel() }} · {{ $trip->instansiName() }} · {{ $trip->status->label() }}">{{ $trip->periodLabel(true) }}@if ($overlap) (beririsan)@endif</span>@if (! $loop->last),@endif
+												@endforeach
+											</span>
 										@endif
 									</div>
 								</label>
