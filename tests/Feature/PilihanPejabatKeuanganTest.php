@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Enums\DepartmentType;
 use App\Enums\SppdStatus;
+use App\Livewire\Sppd\ActualExpenses;
 use App\Livewire\Sppd\AdvanceReceipts;
 use App\Livewire\Sppd\FinanceSigners;
 use App\Livewire\Sppd\SppdCreate;
@@ -211,6 +212,47 @@ class PilihanPejabatKeuanganTest extends TestCase
         $this->actingAs($this->admin)->get(route('sppd.stream.kuitansi-rampung', $sppd))->assertOk();
         $this->assertSame(['Kepala Dinas Perhubungan', 'Pengguna Anggaran', 'Pembantu Bidang', 'Bendahara Pembantu'],
             [$captured['approver_name'], $captured['approver_label'], $captured['bendahara_name'], $captured['bendahara_title']]);
+    }
+
+    public function test_nominal_panjar_bawaan_nol_dan_kosong_disimpan_nol(): void
+    {
+        $sppd = $this->sppd();
+        $id = (string) $this->staf->id;
+
+        $page = Livewire::actingAs($this->admin)->test(AdvanceReceipts::class, ['sppd' => $sppd])
+            ->assertSet("amounts.{$id}", '0');
+
+        // Nominal terisi: kuitansi panjar bernomor dibuat.
+        $page->set("amounts.{$id}", '0150000')->call('saveAll')->assertHasNoErrors()->assertSet("amounts.{$id}", '150000');
+        $this->assertSame(150000, (int) $sppd->advanceReceipts()->where('user_id', $id)->value('amount'));
+
+        // Dikosongkan: tersimpan sebagai 0 (tanpa panjar, nomor kuitansi tidak terpakai), kolom kembali 0.
+        $page->set("amounts.{$id}", '')->call('saveAll')->assertHasNoErrors()->assertSet("amounts.{$id}", '0');
+        $this->assertFalse($sppd->advanceReceipts()->where('user_id', $id)->exists());
+    }
+
+    public function test_nominal_pengeluaran_riil_bawaan_nol_dan_kosong_disimpan_nol(): void
+    {
+        $sppd = $this->sppd();
+        $id = (string) $this->staf->id;
+
+        $page = Livewire::actingAs($this->admin)->test(ActualExpenses::class, ['sppd' => $sppd])
+            ->call('openAdd', $id, 'Staf Pelaksana')
+            ->assertSet('addAmount', '0')
+            ->assertSee('nominal yang dikosongkan disimpan sebagai Rp 0');
+
+        $page->set('addDescription', 'Taksi')->set('addAmount', '')->call('saveAdd')->assertHasNoErrors();
+        $expense = $sppd->actualExpenses()->sole();
+        $this->assertSame(0, (int) $expense->amount);
+
+        $page->call('openEdit', $expense->id)->set('editAmount', '75000')->call('saveEdit')->assertHasNoErrors();
+        $this->assertSame(75000, (int) $expense->fresh()->amount);
+        $page->call('openEdit', $expense->id)->set('editAmount', '')->call('saveEdit')->assertHasNoErrors();
+        $this->assertSame(0, (int) $expense->fresh()->amount);
+
+        $page->call('openBulk')->assertSet('bulkAmount', '0')
+            ->set('bulkDescription', 'Uang harian')->set('bulkAmount', '')->call('saveBulk')->assertHasNoErrors();
+        $this->assertSame(0, (int) $sppd->actualExpenses()->where('description', 'Uang harian')->sole()->amount);
     }
 
     public function test_portal_dokumen_melengkapi_sppd_dan_menyimpan_untuk_perjalanan_berikutnya(): void

@@ -618,7 +618,7 @@ class SppdController extends Controller
       // QR & Misc
       'qr_image' => $qrImage,
       'bku' => null,
-      'date' => $dateValue->translatedFormat('d F Y'),
+      'date' => $dateValue->translatedFormat('j F Y'),
     ];
 
     return Pdf::loadView('exports.kuitansi_rampung', compact('sppd', 'targetUser', 'pdfData'))
@@ -697,7 +697,7 @@ class SppdController extends Controller
       // QR & Misc
       'qr_image' => $qrImage,
       'bku' => null,
-      'date' => $dateValue->translatedFormat('d F Y'),
+      'date' => $dateValue->translatedFormat('j F Y'),
     ];
 
     return Pdf::loadView('exports.kuitansi_rampung', compact('sppd', 'targetUser', 'pdfData'))
@@ -767,7 +767,7 @@ class SppdController extends Controller
       // siapa pun penyetujunya — dokumen ini tidak pernah memakai kop Garuda.
       'letterhead_url' => $department?->getInheritedLetterhead(),
       'qr_image' => $qrImage,
-      'date' => $dateValue->translatedFormat('d F Y'),
+      'date' => $dateValue->translatedFormat('j F Y'),
     ];
 
     return Pdf::loadView('exports.pengeluaran_riil', compact('sppd', 'targetUser', 'expenses', 'pdfData'))
@@ -840,7 +840,7 @@ class SppdController extends Controller
       'bendahara_title' => $sppd->bendahara_label,
       'panjar_amount' => $panjarAmount,
       'qr_image' => $qrImage,
-      'date' => $dateValue->translatedFormat('d F Y'),
+      'date' => $dateValue->translatedFormat('j F Y'),
     ];
 
     return Pdf::loadView('exports.rincian_biaya', compact('sppd', 'targetUser', 'costs', 'totalPengeluaranRiil', 'pdfData'))

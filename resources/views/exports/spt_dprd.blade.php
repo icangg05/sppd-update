@@ -166,8 +166,8 @@
 							$selesai = \Carbon\Carbon::parse($sppd->end_date);
 						@endphp
 						<td>{{ $mulai->isSameDay($selesai)
-							? 'Selama 1 hari, pada tanggal ' . $mulai->translatedFormat('d F Y') . '.'
-							: 'Selama ' . $pdfData['duration'] . ' hari dari tanggal ' . $mulai->translatedFormat('d F Y') . ' s/d ' . $selesai->translatedFormat('d F Y') . '.' }}</td>
+							? 'Selama 1 hari, pada tanggal ' . $mulai->translatedFormat('j F Y') . '.'
+							: 'Selama ' . $pdfData['duration'] . ' hari dari tanggal ' . $mulai->translatedFormat('j F Y') . ' s/d ' . $selesai->translatedFormat('j F Y') . '.' }}</td>
 					</tr>
 					<tr>
 						<td style="width: 90px;">Tempat</td>
@@ -194,7 +194,7 @@
 				<td></td>
 				<td style="width: 270px; text-align: left;">
 					<div>Kendari,
-						{{ \Carbon\Carbon::parse($sppd->spt_date)->translatedFormat('d F Y') }}
+						{{ \Carbon\Carbon::parse($sppd->spt_date)->translatedFormat('j F Y') }}
 					</div>
 					<div style="text-transform: uppercase;">{{ $pdfData['approver_role'] ?? 'KETUA DPRD KOTA KENDARI' }}</div>
 					@if ($pdfData['is_approved'] && $pdfData['qr_image'])
@@ -205,7 +205,8 @@
 						<div style="height: 70px;"></div>
 					@endif
 					<p style="margin-top: 3px; line-height: 1.8;">
-						<span style="font-weight: bold; text-decoration: underline;">{{ $pdfData['approver_name'] }}</span>
+						{{-- Nama satu baris walaupun panjang (permintaan OPD); kolom kiri yang kosong menyesuaikan. --}}
+						<span style="font-weight: bold; text-decoration: underline; white-space: nowrap;">{{ $pdfData['approver_name'] }}</span>
 						@if ($pdfData['approver_nip'])
 							<br>
 							{{-- Penandatangan tanpa pangkat/golongan: barisnya tidak dicetak. --}}

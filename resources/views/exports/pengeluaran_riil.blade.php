@@ -166,7 +166,7 @@
 	</table>
 
 	<p style="text-align: justify; margin-top: 10px; font-size: 9pt;">
-		Berdasarkan Surat Perintah Perjalanan Dinas (SPPD) tanggal {{ $sppd->sppd_date?->translatedFormat('d F Y') ?? '-' }}
+		Berdasarkan Surat Perintah Perjalanan Dinas (SPPD) tanggal {{ $sppd->sppd_date?->translatedFormat('j F Y') ?? '-' }}
 		Nomor {{ $sppd->document_number ?? '___________________________' }} dengan ini kami menyatakan dengan sesungguhnya
 		bahwa :
 	</p>
@@ -211,29 +211,36 @@
 	</p>
 
 	<p style="text-align: right; margin-top: 20px; margin-bottom: 0px; font-size: 9pt;">
-		Kendari, {{ $pdfData['date'] ?? now()->translatedFormat('d F Y') }}
+		Kendari, {{ $pdfData['date'] ?? now()->translatedFormat('j F Y') }}
 	</p>
 
+	{{-- Nama satu baris dan tidak mepet ke kolom sebelah (PdfText::signerColumns): dua kolom asal 50% · 50%,
+	     Mengetahui selebar tabel. --}}
+	@php
+		$signWidth = \App\Support\PdfText::contentWidth(2.3);
+		$signCols = \App\Support\PdfText::signerColumns([$pdfData['pptk_name'], $person->name], $signWidth);
+		$pimpinanSize = \App\Support\PdfText::signerColumns([$pdfData['pimpinan_name']], $signWidth)[0]['size'];
+	@endphp
 	<table class="signature-table" style="font-size: 9pt;">
 		<tr>
-			<td style="width: 50%;">
+			<td style="width: {{ $signCols[0]['percent'] }}%;">
 				<p>
 					Menyetujui :<br>
 					Pejabat Pelaksana Teknis Kegiatan
 				</p>
 				<div style="height: 50px;"></div>
 				<p>
-					<span class="bold" style="text-decoration: underline;">{{ $pdfData['pptk_name'] }}</span><br />
+					<x-pdf.signer-name :name="$pdfData['pptk_name']" :size="$signCols[0]['size']" /><br />
 					@if ($pdfData['pptk_nip'] ?? null)
 						NIP. {{ $pdfData['pptk_nip'] }}
 					@endif
 				</p>
 			</td>
-			<td style="width: 50%;">
+			<td style="width: {{ $signCols[1]['percent'] }}%;">
 				<p><br />Yang Melakukan Perjalanan Dinas</p>
 				<div style="height: 50px;"></div>
 				<p>
-					<span class="bold" style="text-decoration: underline;">{{ $person->name }}</span><br />
+					<x-pdf.signer-name :name="$person->name" :size="$signCols[1]['size']" /><br />
 					@if ($person->nip)
 						NIP. {{ $person->nip }}
 					@endif
@@ -248,7 +255,7 @@
 				</p>
 				<div style="height: 50px;"></div>
 				<p>
-					<span class="bold" style="text-decoration: underline;">{{ $pdfData['pimpinan_name'] }}</span><br />
+					<x-pdf.signer-name :name="$pdfData['pimpinan_name']" :size="$pimpinanSize" /><br />
 					@if ($pdfData['pimpinan_nip'] ?? null)
 						NIP. {{ $pdfData['pimpinan_nip'] }}
 					@endif

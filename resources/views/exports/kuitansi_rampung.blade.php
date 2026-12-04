@@ -169,46 +169,55 @@
 
 	<!-- Tanggal di sebelah kanan -->
 	<p style="text-transform: uppercase; text-align: right; margin-top: 20px; margin-bottom: 0; font-size: 9pt;">
-		Kendari, {{ $pdfData['date'] ?? now()->translatedFormat('d F Y') }}
+		Kendari, {{ $pdfData['date'] ?? now()->translatedFormat('j F Y') }}
 	</p>
 
 
 	<!-- Bagian tanda tangan & tanggal -->
+	{{-- Tiga kolom (asal sama rata); nama satu baris dan tidak mepet ke kolom sebelah, lihat PdfText::signerColumns.
+	     Jabatan dan nama di baris tabel terpisah: jabatan yang turun dua baris (mis. "Bendahara Pengeluaran
+	     Pembantu") tidak membuat nama di kolom itu lebih rendah dari nama lainnya. --}}
+	@php
+		$signers = [$pdfData['approver_name'] ?? '_________________________', $pdfData['bendahara_name'], $person->name];
+		$signCols = \App\Support\PdfText::signerColumns($signers, \App\Support\PdfText::contentWidth(1.5));
+	@endphp
 	<table class="signature-table" style="font-size: 9pt;">
 		<tr>
-			<td style="width: 33%;">
+			<td style="width: {{ $signCols[0]['percent'] }}%;">
 				<p>SETUJU BAYAR<br />{{ strtoupper($pdfData['approver_label'] ?? 'PENGGUNA ANGGARAN') }}</p>
+			</td>
+			<td style="width: {{ $signCols[1]['percent'] }}%;">
+				<p><br />{{ strtoupper($pdfData['bendahara_title'] ?? 'Bendahara Pengeluaran') }}</p>
+			</td>
+			<td style="width: {{ $signCols[2]['percent'] }}%;">
+				<p><br />YANG MENERIMA</p>
+			</td>
+		</tr>
+		<tr>
+			<td>
 				<div style="height: 55px;"></div>
 				<p>
-					<span style="font-weight: bold; text-decoration: underline;">
-						{{ $pdfData['approver_name'] ?? '_________________________' }}
-					</span>
+					<x-pdf.signer-name :name="$signers[0]" :size="$signCols[0]['size']" />
 					<br>
 					@if ($pdfData['approver_nip'] ?? null)
 						NIP. {{ $pdfData['approver_nip'] }}
 					@endif
 				</p>
 			</td>
-			<td style="width: 33%;">
-				<p><br />{{ strtoupper($pdfData['bendahara_title'] ?? 'Bendahara Pengeluaran') }}</p>
+			<td>
 				<div style="height: 55px;"></div>
 				<p>
-					<span style="font-weight: bold; text-decoration: underline;">
-						{{ $pdfData['bendahara_name'] }}
-					</span>
+					<x-pdf.signer-name :name="$signers[1]" :size="$signCols[1]['size']" />
 					<br>
 					@if ($pdfData['bendahara_nip'] ?? null)
 						NIP. {{ $pdfData['bendahara_nip'] }}
 					@endif
 				</p>
 			</td>
-			<td style="width: 33%;">
-				<p><br />YANG MENERIMA</p>
+			<td>
 				<div style="height: 55px;"></div>
 				<p>
-					<span style="font-weight: bold; text-decoration: underline;">
-						{{ $person->name }}
-					</span>
+					<x-pdf.signer-name :name="$signers[2]" :size="$signCols[2]['size']" />
 					<br>
 					@if ($person->nip)
 						NIP. {{ $person->nip }}

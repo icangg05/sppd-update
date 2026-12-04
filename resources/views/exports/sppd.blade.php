@@ -312,11 +312,11 @@
 				</tr>
 				<tr class="sub-mid">
 					<td class="sub"><div class="pt"><span class="lt">b. </span>Tanggal berangkat</div></td>
-					<td class="sub"><div class="pt"><span class="lt">b. </span>{{ \Carbon\Carbon::parse($sppd->start_date)->translatedFormat('d F Y') }}</div></td>
+					<td class="sub"><div class="pt"><span class="lt">b. </span>{{ \Carbon\Carbon::parse($sppd->start_date)->translatedFormat('j F Y') }}</div></td>
 				</tr>
 				<tr class="sub-last">
 					<td class="sub"><div class="pt"><span class="lt">c. </span>Tanggal harus kembali</div></td>
-					<td class="sub"><div class="pt"><span class="lt">c. </span>{{ \Carbon\Carbon::parse($sppd->end_date)->translatedFormat('d F Y') }}</div></td>
+					<td class="sub"><div class="pt"><span class="lt">c. </span>{{ \Carbon\Carbon::parse($sppd->end_date)->translatedFormat('j F Y') }}</div></td>
 				</tr>
 				<tr>
 					<td style="width: 1%; text-align: center;">8.</td>
@@ -354,7 +354,7 @@
 						</tr>
 						<tr>
 							<td style="padding: 0.5px 0; width: 120px;">Tanggal</td>
-							<td style="padding: 0.5px 0;">: {{ $sppd->sppd_date->translatedFormat('d F Y') }}</td>
+							<td style="padding: 0.5px 0;">: {{ $sppd->sppd_date->translatedFormat('j F Y') }}</td>
 						</tr>
 						<tr>
 							<td style="padding: 3px 0; text-transform: uppercase;" colspan="2">
@@ -414,7 +414,7 @@
 								<td style="width: 14px;"></td>
 								<td>Pada Tanggal</td>
 								<td>:</td>
-								<td>{{ \Carbon\Carbon::parse($sppd->start_date)->translatedFormat('d F Y') }}</td>
+								<td>{{ \Carbon\Carbon::parse($sppd->start_date)->translatedFormat('j F Y') }}</td>
 							</tr>
 							<tr>
 								<td style="width: 14px;"></td>
@@ -481,7 +481,7 @@
 									<td>:</td>
 									<td>
 										@if ($dest && $i == 2)
-											{{ \Carbon\Carbon::parse($sppd->start_date)->translatedFormat('d F Y') }}
+											{{ \Carbon\Carbon::parse($sppd->start_date)->translatedFormat('j F Y') }}
 										@endif
 									</td>
 								</tr>
@@ -554,7 +554,7 @@
 								<td style="width: 14px;"></td>
 								<td>Pada Tanggal</td>
 								<td>:</td>
-								<td>{{ \Carbon\Carbon::parse($sppd->end_date)->translatedFormat('d F Y') }}</td>
+								<td>{{ \Carbon\Carbon::parse($sppd->end_date)->translatedFormat('j F Y') }}</td>
 							</tr>
 						</table>
 					</td>

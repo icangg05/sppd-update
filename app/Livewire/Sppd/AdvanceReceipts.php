@@ -11,8 +11,10 @@ use Livewire\Component;
 
 /**
  * Kuitansi Panjar. Form massal: satu nominal panjar per pegawai, disimpan
- * sekaligus tanpa reload via Livewire. Nominal kosong => data panjar pegawai
- * itu dihapus. Nomor kuitansi digenerate otomatis saat pertama dibuat.
+ * sekaligus tanpa reload via Livewire. Nominal bawaan 0 dan isian kosong disimpan
+ * sebagai 0 (permintaan OPD, 2026-12-01); 0 berarti tanpa panjar, jadi data panjar
+ * pegawai itu dihapus dan nomor kuitansi tidak terpakai. Nomor kuitansi digenerate
+ * otomatis saat pertama dibuat.
  */
 class AdvanceReceipts extends Component
 {
@@ -22,7 +24,7 @@ class AdvanceReceipts extends Component
   public bool $hasBendahara = false;
   public bool $hasKpa = false;
 
-  /** Peta user_id => nominal panjar (digit murni sebagai string). */
+  /** Peta user_id => nominal panjar (digit murni sebagai string; bawaan "0"). */
   public array $amounts = [];
 
   public bool $showBulkModal = false;
@@ -39,7 +41,7 @@ class AdvanceReceipts extends Component
 
     foreach ($this->people() as $person) {
       $receipt = $sppd->advanceReceipts->where('user_id', $person['id'])->first();
-      $this->amounts[$person['id']] = (string) ($receipt?->amount ?? '');
+      $this->amounts[$person['id']] = (string) ($receipt?->amount ?? 0);
     }
   }
 
@@ -88,9 +90,11 @@ class AdvanceReceipts extends Component
     );
 
     foreach ($this->amounts as $userId => $amount) {
-      $amount = ($amount === '' || $amount === null) ? null : (int) $amount;
+      // Kosong = 0; kolom ikut menampilkan 0 (dan angka tanpa nol di depan) setelah disimpan.
+      $amount = (int) $amount;
+      $this->amounts[$userId] = (string) $amount;
 
-      if ($amount === null) {
+      if ($amount === 0) {
         $this->sppd->advanceReceipts()->where('user_id', $userId)->delete();
         continue;
       }

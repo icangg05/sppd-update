@@ -7,6 +7,7 @@ use App\Models\Budget;
 use App\Models\Department;
 use App\Models\Position;
 use App\Models\Rank;
+use App\Models\SppdCostDetail;
 use App\Models\SppdDestination;
 use App\Models\SppdFollower;
 use App\Models\SppdRequest;
@@ -65,7 +66,7 @@ class SppdDocumentTextTest extends TestCase
         $html = view('exports.spt', ['sppd' => $sppd, 'pdfData' => $this->pdfData()])->render();
 
         $this->assertStringContainsString(
-            'Mengikuti Kegiatan Evaluasi Kinerja PEMDI Onsite Wilayah Provinsi Sulawesi Tenggara di Kantor Dinas Kominfo Prov. Sulawesi Tenggara Selama 2 hari dari tanggal 05 Oktober 2026 s/d 06 Oktober 2026.',
+            'Mengikuti Kegiatan Evaluasi Kinerja PEMDI Onsite Wilayah Provinsi Sulawesi Tenggara di Kantor Dinas Kominfo Prov. Sulawesi Tenggara Selama 2 hari dari tanggal 5 Oktober 2026 s/d 6 Oktober 2026.',
             $this->text($html),
         );
     }
@@ -93,7 +94,27 @@ class SppdDocumentTextTest extends TestCase
         $sppd = $this->makeSppd(SppdDomain::LDDP, [['address' => 'jakarta']]);
 
         $dprd = $this->text(view('exports.spt_dprd', ['sppd' => $sppd, 'pdfData' => $this->pdfData(), 'participants' => collect()])->render());
-        $this->assertStringContainsString('Hari/Tanggal : Selama 2 hari dari tanggal 05 Oktober 2026 s/d 06 Oktober 2026.', $dprd);
+        $this->assertStringContainsString('Hari/Tanggal : Selama 2 hari dari tanggal 5 Oktober 2026 s/d 6 Oktober 2026.', $dprd);
+    }
+
+    public function test_rincian_biaya_selalu_mencetak_pengeluaran_riil_sebagai_nomor_1(): void
+    {
+        $sppd = $this->makeSppd(SppdDomain::DALAM_DAERAH, [['address' => 'kendari']]);
+        $pdfData = [
+            'qr_image' => '', 'date' => '1 Desember 2026', 'panjar_amount' => 0,
+            'bendahara_title' => 'Bendahara Pengeluaran', 'bendahara_name' => 'Bendahara', 'bendahara_nip' => null,
+            'pimpinan_role' => 'Kepala Dinas', 'pimpinan_name' => 'Kepala', 'pimpinan_nip' => null,
+            'pptk_name' => 'PPTK', 'pptk_nip' => null,
+        ];
+        $costs = collect([new SppdCostDetail(['description' => 'Lumpsum', 'quantity' => 1, 'unit_cost' => 450000, 'total' => 450000])]);
+
+        $text = $this->text(view('exports.rincian_biaya', [
+            'sppd' => $sppd, 'targetUser' => $sppd->user, 'costs' => $costs, 'totalPengeluaranRiil' => 0, 'pdfData' => $pdfData,
+        ])->render());
+
+        // Pengeluaran riil Rp 0 tetap baris 1; biaya lain mulai nomor 2.
+        $this->assertStringContainsString('1. Pengeluaran Rill Rp. 0 2. Lumpsum', $text);
+        $this->assertStringContainsString('JUMLAH Rp. 450.000', $text);
     }
 
     public function test_spt_tanpa_pangkat_tidak_mencetak_barisnya(): void

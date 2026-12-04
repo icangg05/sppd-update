@@ -133,7 +133,7 @@
         icon="fa-solid fa-plus text-primary-600">
         <div class="space-y-4">
             <x-form.input wire:model="addDescription" label="Uraian biaya" placeholder="Contoh: Tiket pesawat" required />
-            <x-form.rupiah model="addAmount" label="Nominal biaya" placeholder="Contoh: 1.500.000" required />
+            <x-form.rupiah model="addAmount" label="Nominal biaya" placeholder="0" hint="Biarkan 0 bila tidak ada biaya; nominal yang dikosongkan disimpan sebagai Rp 0." />
             <div class="flex justify-end gap-2 border-t border-slate-100 pt-3">
                 <x-ui.button type="button" variant="secondary" x-on:click="$wire.showAddModal = false">Batal</x-ui.button>
                 <x-ui.button type="button" variant="primary" wire:click="saveAdd" wire:target="saveAdd">Simpan</x-ui.button>
@@ -145,7 +145,7 @@
     <x-ui.modal show="$wire.showEditModal" :closeable="false" title="Edit Pengeluaran Riil" icon="fa-solid fa-pen text-amber-600">
         <div class="space-y-4">
             <x-form.input wire:model="editDescription" label="Uraian biaya" required />
-            <x-form.rupiah model="editAmount" label="Nominal biaya" required />
+            <x-form.rupiah model="editAmount" label="Nominal biaya" placeholder="0" hint="Biarkan 0 bila tidak ada biaya; nominal yang dikosongkan disimpan sebagai Rp 0." />
             <div class="flex justify-end gap-2 border-t border-slate-100 pt-3">
                 <x-ui.button type="button" variant="secondary" x-on:click="$wire.showEditModal = false">Batal</x-ui.button>
                 <x-ui.button type="button" variant="primary" wire:click="saveEdit" wire:target="saveEdit">Simpan Perubahan</x-ui.button>
@@ -158,7 +158,7 @@
         description="Tambahkan satu pengeluaran ke beberapa pegawai" icon="fa-solid fa-layer-group text-primary-600">
         <div class="space-y-4">
             <x-form.input wire:model="bulkDescription" label="Uraian biaya" placeholder="Contoh: Uang harian" required />
-            <x-form.rupiah model="bulkAmount" label="Nominal biaya" placeholder="Contoh: 150.000" required />
+            <x-form.rupiah model="bulkAmount" label="Nominal biaya" placeholder="0" hint="Biarkan 0 bila tidak ada biaya; nominal yang dikosongkan disimpan sebagai Rp 0." />
 
             <div>
                 <div class="mb-1.5 flex items-center justify-between">

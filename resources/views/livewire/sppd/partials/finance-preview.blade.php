@@ -1,14 +1,17 @@
 {{-- Pratinjau blok tanda tangan satu dokumen biaya (SppdFinanceOfficials::previewDocuments). Kertasnya dirender
-     selebar area isi PDF dengan font & ukuran yang sama (Times 9pt; kertas letter 612pt dikurangi margin tiap
+     selebar area isi PDF dengan font & ukuran yang sama (Times 9pt; kertas 21,5 cm dikurangi margin tiap
      template), lalu diperkecil agar muat, jadi baris patahnya sama dengan PDF (mis. label KPA tetap satu baris).
+     Nama satu baris dengan ukuran huruf yang sama dengan PDF (x-pdf.signer-name).
      Slot peran yang sedang dipilih disorot; label KPA mengikuti isian modal seketika ($wire.financeLabel). --}}
 @php
-	// Lebar isi (px, 96 dpi) = 612pt − margin kiri+kanan @page; judul & jarak tanda tangan mengikuti template.
+	// Lebar isi = 21,5 cm − margin kiri+kanan @page (cm); judul & jarak tanda tangan mengikuti template.
 	$layout = match ($doc['key']) {
-		'kuitansi' => ['width' => 703, 'title' => '14pt', 'gap' => 55, 'line' => 1.3],
-		'riil' => ['width' => 642, 'title' => '14pt', 'gap' => 50, 'line' => 1.3],
-		'rincian' => ['width' => 680, 'title' => '10pt', 'gap' => 35, 'line' => 1.7],
+		'kuitansi' => ['margin' => 1.5, 'title' => '14pt', 'gap' => 55, 'line' => 1.3],
+		'riil' => ['margin' => 2.3, 'title' => '14pt', 'gap' => 50, 'line' => 1.3],
+		'rincian' => ['margin' => 1.8, 'title' => '10pt', 'gap' => 35, 'line' => 1.7],
 	};
+	$contentPt = \App\Support\PdfText::contentWidth($layout['margin']);
+	$layout['width'] = (int) round($contentPt * 4 / 3); // pt → px (96 dpi)
 	$pad = 28;
 	$pageWidth = $layout['width'] + 2 * $pad;
 	$center = $doc['align'] === 'center';
@@ -45,37 +48,47 @@
 				@php
 					// Baris keterangan disamakan tingginya (seperti <br /> di PDF), jadi judul kolom sejajar.
 					$captionLines = collect($section['slots'])->max(fn ($slot) => count($slot['caption']));
-					// Lebar kolom tabel tanda tangan: rincian 55% · 45%, lainnya sama rata.
-					$columns = $doc['key'] === 'rincian' && count($section['slots']) === 2
-						? '55fr 45fr'
-						: implode(' ', array_fill(0, count($section['slots']), '1fr'));
+					// Lebar kolom & ukuran nama seperti PDF (PdfText::signerColumns): asal rincian 55% · 45%, lainnya sama rata.
+					$signCols = \App\Support\PdfText::signerColumns(
+						array_column($section['slots'], 'name'),
+						$contentPt,
+						$doc['key'] === 'rincian' && count($section['slots']) === 2 ? [0.55, 0.45] : null,
+					);
+					$columns = implode(' ', array_map(fn ($col) => $col['percent'] . 'fr', $signCols));
 				@endphp
+				{{-- Tiap slot dua baris subgrid (jabatan · nama), jadi nama tetap sejajar walau jabatan di satu kolom
+				     turun dua baris, seperti baris nama tersendiri di tabel tanda tangan kuitansi. --}}
 				<div class="mt-3 grid" style="grid-template-columns: {{ $columns }};">
-					@foreach ($section['slots'] as $slot)
+					@foreach ($section['slots'] as $i => $slot)
 						<div @class([
 							'relative min-w-0 rounded px-1 py-0.5',
 							'text-center' => $center,
 							'bg-primary-50 ring-2 ring-primary-400' => $slot['highlight'],
-						])>
+						]) style="grid-row: span 2; display: grid; grid-template-rows: subgrid;">
 							@if ($slot['highlight'])
 								<span class="absolute -top-2.5 right-1 rounded bg-primary-600 px-1.5 py-px font-sans text-[10px] font-bold uppercase tracking-wide text-white">Dipilih</span>
 							@endif
-							@foreach (array_pad($slot['caption'], -$captionLines, null) as $line)
-								<p>{!! $line === null ? '&nbsp;' : e($line) !!}</p>
-							@endforeach
-							<p
-								@if ($slot['live'])
-									x-text="(String($wire.financeLabel ?? '').trim() || @js(\App\Services\SppdFinanceOfficials::DEFAULT_KPA_LABEL)){{ $slot['upper'] ? '.toLocaleUpperCase()' : '' }}"
-								@endif>{{ $slot['title'] }}</p>
-							<div style="height: {{ $layout['gap'] }}px;" aria-hidden="true"></div>
-							@if ($slot['name'])
-								<p class="font-bold underline">{{ $slot['name'] }}</p>
-								@if ($slot['nip'])
-									<p>NIP. {{ $slot['nip'] }}</p>
+							<div>
+								@foreach (array_pad($slot['caption'], -$captionLines, null) as $line)
+									<p>{!! $line === null ? '&nbsp;' : e($line) !!}</p>
+								@endforeach
+								<p
+									@if ($slot['live'])
+										x-text="(String($wire.financeLabel ?? '').trim() || @js(\App\Services\SppdFinanceOfficials::DEFAULT_KPA_LABEL)){{ $slot['upper'] ? '.toLocaleUpperCase()' : '' }}"
+									@endif>{{ $slot['title'] }}</p>
+							</div>
+							<div>
+								<div style="height: {{ $layout['gap'] }}px;" aria-hidden="true"></div>
+								@if ($slot['name'])
+									<p class="whitespace-nowrap font-bold underline"
+										style="font-size: {{ $signCols[$i]['size'] }}pt;">{{ $slot['name'] }}</p>
+									@if ($slot['nip'])
+										<p>NIP. {{ $slot['nip'] }}</p>
+									@endif
+								@else
+									<p class="font-sans text-[11px] italic text-slate-500">belum dipilih</p>
 								@endif
-							@else
-								<p class="font-sans text-[11px] italic text-slate-500">belum dipilih</p>
-							@endif
+							</div>
 						</div>
 					@endforeach
 				</div>

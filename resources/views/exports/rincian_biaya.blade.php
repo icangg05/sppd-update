@@ -119,7 +119,7 @@
 		<tr>
 			<td class="info-label">Tanggal</td>
 			<td class="info-sep">:</td>
-			<td>{{ $sppd->sppd_date?->translatedFormat('d F Y') ?? '-' }}</td>
+			<td>{{ $sppd->sppd_date?->translatedFormat('j F Y') ?? '-' }}</td>
 		</tr>
 	</table>
 
@@ -138,22 +138,20 @@
 				$grandTotal = $totalPengeluaranRiil;
 			@endphp
 
-			{{-- Baris 1: Pengeluaran Riil --}}
-			@if ($totalPengeluaranRiil > 0)
-				<tr>
-					<td class="text-center">{{ $no++ }}.</td>
-					<td>Pengeluaran Rill</td>
-					<td>
-						<table style="width:100%; border:none; border-collapse:collapse;">
-							<tr>
-								<td style="border:none; text-align:right; padding:0 2px;">
-									Rp. {{ number_format($totalPengeluaranRiil, 0, ',', '.') }}</td>
-							</tr>
-						</table>
-					</td>
-					<td></td>
-				</tr>
-			@endif
+			{{-- Baris 1: Pengeluaran Riil, selalu tercetak walau Rp 0 (permintaan OPD, 2026-12-01). --}}
+			<tr>
+				<td class="text-center">{{ $no++ }}.</td>
+				<td>Pengeluaran Rill</td>
+				<td>
+					<table style="width:100%; border:none; border-collapse:collapse;">
+						<tr>
+							<td style="border:none; text-align:right; padding:0 2px;">
+								Rp. {{ number_format($totalPengeluaranRiil, 0, ',', '.') }}</td>
+						</tr>
+					</table>
+				</td>
+				<td></td>
+			</tr>
 
 			{{-- Baris selanjutnya: Cost Details --}}
 			@foreach ($costs as $cost)
@@ -185,9 +183,15 @@
 		</tbody>
 	</table>
 
+	{{-- Nama satu baris dan tidak mepet ke kolom sebelah (PdfText::signerColumns); kolom asal 55% · 45%. --}}
+	@php
+		$signWidth = \App\Support\PdfText::contentWidth(1.8);
+		$paidCols = \App\Support\PdfText::signerColumns([$pdfData['bendahara_name'], $person->name], $signWidth, [0.55, 0.45]);
+		$approveCols = \App\Support\PdfText::signerColumns([$pdfData['pimpinan_name'], $pdfData['pptk_name']], $signWidth, [0.55, 0.45]);
+	@endphp
 	<table class="signature-table" style="margin-top: 5px;">
 		<tr>
-			<td style="width: 55%; line-height: 1.7;">
+			<td style="width: {{ $paidCols[0]['percent'] }}%; line-height: 1.7;">
 				<p>
 					<br />
 					Telah dibayarkan Sejumlah<br />
@@ -196,13 +200,13 @@
 				</p>
 				<div style="height: 35px;"></div>
 				<p>
-					<span class="bold" style="text-decoration: underline;">{{ $pdfData['bendahara_name'] }}</span>
+					<x-pdf.signer-name :name="$pdfData['bendahara_name']" :size="$paidCols[0]['size']" />
 					@if ($pdfData['bendahara_nip'] ?? null)
 						<br />NIP. {{ $pdfData['bendahara_nip'] }}
 					@endif
 				</p>
 			</td>
-			<td style="width: 45%; line-height: 1.7;">
+			<td style="width: {{ $paidCols[1]['percent'] }}%; line-height: 1.7;">
 				<p>
 					Kendari, {{ $pdfData['date'] }}<br />
 					Telah Menerima Jumlah Uang Sebesar,<br />
@@ -211,7 +215,7 @@
 				</p>
 				<div style="height: 35px;"></div>
 				<p>
-					<span class="bold" style="text-decoration: underline;">{{ $person->name }}</span>
+					<x-pdf.signer-name :name="$person->name" :size="$paidCols[1]['size']" />
 					@if ($person->nip)
 						<br />NIP. {{ $person->nip }}
 					@endif
@@ -255,27 +259,27 @@
 
 	<table class="signature-table">
 		<tr>
-			<td style="width: 55%; line-height: 1.7;">
+			<td style="width: {{ $approveCols[0]['percent'] }}%; line-height: 1.7;">
 				<p>
 					Setuju bayar:<br />
 					{{ $pdfData['pimpinan_role'] }}
 				</p>
 				<div style="height: 35px;"></div>
 				<p>
-					<span class="bold" style="text-decoration: underline;">{{ $pdfData['pimpinan_name'] }}</span>
+					<x-pdf.signer-name :name="$pdfData['pimpinan_name']" :size="$approveCols[0]['size']" />
 					@if ($pdfData['pimpinan_nip'] ?? null)
 						<br />NIP. {{ $pdfData['pimpinan_nip'] }}
 					@endif
 				</p>
 			</td>
-			<td style="width: 45%; line-height: 1.7;">
+			<td style="width: {{ $approveCols[1]['percent'] }}%; line-height: 1.7;">
 				<p>
 					Mengetahui/Menyetujui<br />
 					Pejabat Pelaksana Teknis Kegiatan
 				</p>
 				<div style="height: 35px;"></div>
 				<p>
-					<span class="bold" style="text-decoration: underline;">{{ $pdfData['pptk_name'] }}</span>
+					<x-pdf.signer-name :name="$pdfData['pptk_name']" :size="$approveCols[1]['size']" />
 					@if ($pdfData['pptk_nip'] ?? null)
 						<br />NIP. {{ $pdfData['pptk_nip'] }}
 					@endif

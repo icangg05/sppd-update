@@ -10,7 +10,8 @@ use Livewire\Component;
 
 /**
  * Laporan Pengeluaran Riil. CRUD reaktif (tanpa reload) via Livewire; tabel
- * dirender ulang server-side tiap aksi. Tombol cetak terkunci selama PPTK
+ * dirender ulang server-side tiap aksi. Nominal bawaan 0 dan nominal yang dikosongkan
+ * disimpan sebagai 0 (permintaan OPD, 2026-12-01; keterangannya di bawah isian modal). Tombol cetak terkunci selama PPTK
  * belum diatur (hasPptk); PPTK & KPA dipilih untuk pelaksana di Buat SPPD atau di Portal Dokumen (FinanceSigners).
  */
 class ActualExpenses extends Component
@@ -94,7 +95,7 @@ class ActualExpenses extends Component
     $this->addUserId = $userId;
     $this->addUserName = $userName;
     $this->addDescription = '';
-    $this->addAmount = '';
+    $this->addAmount = '0';
     $this->showAddModal = true;
   }
 
@@ -104,13 +105,13 @@ class ActualExpenses extends Component
     $this->validate([
       'addUserId' => 'required|exists:users,id',
       'addDescription' => 'required|string|max:500',
-      'addAmount' => 'required|numeric|min:0',
+      'addAmount' => 'nullable|numeric|min:0',
     ]);
 
     $this->sppd->actualExpenses()->create([
       'user_id' => $this->addUserId,
       'description' => $this->addDescription,
-      'amount' => (int) $this->addAmount,
+      'amount' => (int) $this->addAmount, // kosong = 0
     ]);
 
     $this->showAddModal = false;
@@ -133,12 +134,12 @@ class ActualExpenses extends Component
     $expense = $this->sppd->actualExpenses()->findOrFail($this->editExpenseId);
     $this->validate([
       'editDescription' => 'required|string|max:500',
-      'editAmount' => 'required|numeric|min:0',
+      'editAmount' => 'nullable|numeric|min:0',
     ]);
 
     $expense->update([
       'description' => $this->editDescription,
-      'amount' => (int) $this->editAmount,
+      'amount' => (int) $this->editAmount, // kosong = 0
     ]);
 
     $this->showEditModal = false;
@@ -173,7 +174,7 @@ class ActualExpenses extends Component
   {
     $this->resetValidation();
     $this->bulkDescription = '';
-    $this->bulkAmount = '';
+    $this->bulkAmount = '0';
     $this->selectedUserIds = $this->peopleIds();
     $this->showBulkModal = true;
   }
@@ -191,14 +192,14 @@ class ActualExpenses extends Component
       'selectedUserIds' => 'required|array|min:1',
       'selectedUserIds.*' => 'exists:users,id',
       'bulkDescription' => 'required|string|max:500',
-      'bulkAmount' => 'required|numeric|min:0',
+      'bulkAmount' => 'nullable|numeric|min:0',
     ]);
 
     foreach ($this->selectedUserIds as $userId) {
       $this->sppd->actualExpenses()->create([
         'user_id' => $userId,
         'description' => $this->bulkDescription,
-        'amount' => (int) $this->bulkAmount,
+        'amount' => (int) $this->bulkAmount, // kosong = 0
       ]);
     }
 

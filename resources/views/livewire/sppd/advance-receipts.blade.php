@@ -114,7 +114,7 @@
             <div class="flex flex-col gap-3 border-t border-slate-200 bg-slate-50 px-5 py-3 sm:flex-row sm:items-center sm:justify-between">
                 <p class="text-xs text-slate-700">
                     <i class="fa-solid fa-circle-info mr-1 text-slate-500"></i>
-                    Kosongkan nominal lalu simpan untuk menghapus kuitansi panjar pegawai tersebut.
+                    Nominal 0 berarti tanpa panjar; kolom yang dikosongkan tersimpan sebagai 0.
                 </p>
                 <x-ui.button type="button" variant="primary" class="w-full sm:w-auto" wire:click="saveAll" wire:target="saveAll">
                     <x-slot:icon><i class="fa-solid fa-floppy-disk text-xs"></i></x-slot:icon>
