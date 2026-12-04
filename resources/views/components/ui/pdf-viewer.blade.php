@@ -51,10 +51,17 @@
 			</button>
 		</div>
 
-		{{-- Dokumen: penampil PDF bawaan browser (perbesar, cari, unduh, cetak). --}}
+		{{-- Dokumen: penampil PDF bawaan browser (perbesar, cari, unduh, cetak).
+		     Iframe dibuat baru tiap dokumen dibuka (x-if), bukan diganti src-nya: mengganti src iframe yang
+		     sudah memuat dokumen menambah entri riwayat browser. history.back() saat penampil ditutup lalu
+		     hanya memundurkan iframe, popstate halaman tak pernah datang, dan overlayHistory mengira lapisan
+		     masih terbuka sehingga semua perpindahan halaman tertahan. Iframe baru (dari about:blank) tidak
+		     menambah entri, dan melepasnya saat ditutup sekaligus menghentikan unduhan yang belum selesai. --}}
 		<div class="relative min-h-0 flex-1 bg-slate-100">
-			<iframe x-ref="frame" :src="frameSrc || null" :title="caption" class="absolute inset-0 size-full border-0"
-				x-on:load="if (frameSrc) loading = false"></iframe>
+			<template x-if="frameSrc">
+				<iframe :src="frameSrc" :title="caption" class="absolute inset-0 size-full border-0"
+					x-on:load="loading = false"></iframe>
+			</template>
 			<div x-show="loading" class="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-3 text-slate-500">
 				<i class="fa-solid fa-circle-notch fa-spin text-2xl text-primary-600"></i>
 				<span class="text-sm">Memuat dokumen…</span>
@@ -112,7 +119,8 @@
 					this.caption = caption;
 					this.titleOpen = false;
 					this.loading = true;
-					// Kosongkan dulu agar dokumen yang sama dimuat ulang (mis. tanggal cetak diganti).
+					// Kosongkan dulu: iframe lama dilepas dan yang baru dibuat, sehingga dokumen yang sama
+					// dimuat ulang (mis. tanggal cetak diganti) tanpa menambah entri riwayat.
 					this.frameSrc = '';
 					this.$nextTick(() => { this.frameSrc = href; });
 					// Sebagian browser tidak memicu load untuk PDF: jangan biarkan pemuat berputar terus.
@@ -134,7 +142,7 @@
 					this.open = false;
 					this.loading = false;
 					clearTimeout(this.loadTimer);
-					this.frameSrc = ''; // hentikan unduhan dokumen yang belum selesai
+					this.frameSrc = ''; // iframe dilepas: unduhan dokumen yang belum selesai ikut berhenti
 					window.overlayHistory?.release('pdf-viewer');
 				},
 				onKey(e) {

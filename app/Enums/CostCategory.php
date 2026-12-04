@@ -20,4 +20,14 @@ enum CostCategory: string
       self::LAINNYA           => 'Biaya Lainnya',
     };
   }
+
+  /** Placeholder isian Uraian di form Rincian Biaya, mengikuti kategori yang dipilih. */
+  public function descriptionPlaceholder(): string
+  {
+    return match ($this) {
+      self::TRANSPORTASI => 'Contoh: Tiket pesawat',
+      self::UANG_HARIAN  => 'Contoh: Biaya lumpsum',
+      self::AKOMODASI, self::UANG_REPRESENTASI, self::LAINNYA => 'Tulis penjelasan atau keterangan lainnya',
+    };
+  }
 }

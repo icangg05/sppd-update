@@ -9,7 +9,8 @@
     $uploadHint = 'Format gambar JPG, PNG · maks. ' . app(\App\Services\AppSettings::class)->uploadMaxLabel(true) . ' · dikompres otomatis · opsional';
 @endphp
 
-<div class="space-y-4 p-1" x-data="{ printDate: '{{ date('Y-m-d') }}' }">
+{{-- descriptionPlaceholders: placeholder Uraian per kategori biaya (CostCategory::descriptionPlaceholder). --}}
+<div class="space-y-4 p-1" x-data="{ printDate: '{{ date('Y-m-d') }}', descriptionPlaceholders: {{ Js::from($descriptionPlaceholders) }} }">
 
     <x-sppd.doc-header :sppd="$sppd" title="Rincian Biaya Perjalanan"
         description="Rinci komponen biaya perjalanan tiap pegawai, lalu cetak rinciannya." />
@@ -155,7 +156,8 @@
                     required searchPlaceholder="Cari kategori..." />
             </div>
             <div class="col-span-2">
-                <x-form.input wire:model="addDescription" label="Uraian" placeholder="Contoh: Tiket pesawat / hotel" required />
+                <x-form.input wire:model="addDescription" label="Uraian" required
+                    x-bind:placeholder="descriptionPlaceholders[$wire.addCategory] ?? ''" />
             </div>
             <x-form.rupiah model="addUnitCost" label="Tarif satuan" placeholder="1.500.000" required />
             <x-form.input type="number" wire:model="addQuantity" label="Jumlah item" min="1" required />
@@ -178,7 +180,8 @@
                     required searchPlaceholder="Cari kategori..." />
             </div>
             <div class="col-span-2">
-                <x-form.input wire:model="editDescription" label="Uraian" required />
+                <x-form.input wire:model="editDescription" label="Uraian" required
+                    x-bind:placeholder="descriptionPlaceholders[$wire.editCategory] ?? ''" />
             </div>
             <x-form.rupiah model="editUnitCost" label="Tarif satuan" required />
             <x-form.input type="number" wire:model="editQuantity" label="Jumlah item" min="1" required />
@@ -202,7 +205,8 @@
                         required searchPlaceholder="Cari kategori..." />
                 </div>
                 <div class="col-span-2">
-                    <x-form.input wire:model="bulkDescription" label="Uraian" placeholder="Contoh: Tiket pesawat / hotel" required />
+                    <x-form.input wire:model="bulkDescription" label="Uraian" required
+                        x-bind:placeholder="descriptionPlaceholders[$wire.bulkCategory] ?? ''" />
                 </div>
                 <x-form.rupiah model="bulkUnitCost" label="Tarif satuan" placeholder="0" required />
                 <x-form.input type="number" wire:model="bulkQuantity" label="Jumlah item" min="1" required />

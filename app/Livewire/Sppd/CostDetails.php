@@ -280,6 +280,8 @@ class CostDetails extends Component
       'people' => $this->people(),
       'categoryOptions' => collect(CostCategory::cases())
         ->map(fn ($c) => ['value' => $c->value, 'label' => $c->label()])->all(),
+      'descriptionPlaceholders' => collect(CostCategory::cases())
+        ->mapWithKeys(fn ($c) => [$c->value => $c->descriptionPlaceholder()])->all(),
     ]);
   }
 }

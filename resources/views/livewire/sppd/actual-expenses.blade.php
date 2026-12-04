@@ -132,7 +132,7 @@
     <x-ui.modal show="$wire.showAddModal" :closeable="false" title="Tambah Pengeluaran Riil" :description="$addUserName"
         icon="fa-solid fa-plus text-primary-600">
         <div class="space-y-4">
-            <x-form.input wire:model="addDescription" label="Uraian biaya" placeholder="Contoh: Tiket pesawat" required />
+            <x-form.input wire:model="addDescription" label="Uraian biaya" placeholder="Contoh: Biaya Taksi" required />
             <x-form.rupiah model="addAmount" label="Nominal biaya" placeholder="0" hint="Biarkan 0 bila tidak ada biaya; nominal yang dikosongkan disimpan sebagai Rp 0." />
             <div class="flex justify-end gap-2 border-t border-slate-100 pt-3">
                 <x-ui.button type="button" variant="secondary" x-on:click="$wire.showAddModal = false">Batal</x-ui.button>
@@ -157,7 +157,7 @@
     <x-ui.modal show="$wire.showBulkModal" :closeable="false" title="Input Pengeluaran Sekaligus"
         description="Tambahkan satu pengeluaran ke beberapa pegawai" icon="fa-solid fa-layer-group text-primary-600">
         <div class="space-y-4">
-            <x-form.input wire:model="bulkDescription" label="Uraian biaya" placeholder="Contoh: Uang harian" required />
+            <x-form.input wire:model="bulkDescription" label="Uraian biaya" placeholder="Contoh: Biaya Taksi" required />
             <x-form.rupiah model="bulkAmount" label="Nominal biaya" placeholder="0" hint="Biarkan 0 bila tidak ada biaya; nominal yang dikosongkan disimpan sebagai Rp 0." />
 
             <div>
